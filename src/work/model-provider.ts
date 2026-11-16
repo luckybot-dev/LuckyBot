@@ -49,6 +49,9 @@ export const createWorkModels = (
       input: (endpoint.maxImagesAllowed ?? 0) > 0 ? ['text', 'image'] : ['text'],
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       reasoning: true,
+      // pi-ai drops `xhigh`/`max` to `high` unless the model maps them; pass
+      // both through so `tools.work.thinkingLevel` reaches the endpoint as set.
+      thinkingLevelMap: { xhigh: 'xhigh', max: 'max' },
       contextWindow: limits.contextWindow,
       maxTokens: limits.maxTokens,
     };

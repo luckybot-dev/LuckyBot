@@ -5,6 +5,7 @@ import { signal } from 'alien-signals';
 import type { WorkResult, WorkSessions } from './session';
 import { truncateSummary } from '../background-task/plugin-tool';
 import type { BackgroundTask, BackgroundTaskFactory, TaskContext } from '../background-task/types';
+import type { WorkThinkingLevel } from '../config/config';
 
 export const WORK_TASK_TYPE = 'work';
 
@@ -15,6 +16,7 @@ export interface WorkTaskParams {
   task: string;
   modelName: string;
   maxTurns: number;
+  thinkingLevel?: WorkThinkingLevel;
 }
 
 export interface WorkTaskCheckpoint {

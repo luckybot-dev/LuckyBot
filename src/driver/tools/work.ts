@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { createTool } from './create-tool';
 import type { CahciuaTool } from './types';
+import type { WorkThinkingLevel } from '../../config/config';
 import { WORK_TASK_TYPE } from '../../work/task';
 import type { WorkTaskParams } from '../../work/task';
 
@@ -11,6 +12,7 @@ export const createWorkTool = (deps: {
   modelName: string;
   maxTurns: number;
   timeoutMs: number;
+  thinkingLevel?: WorkThinkingLevel;
 }): CahciuaTool => createTool({
   name: 'work',
   description:
@@ -36,6 +38,7 @@ export const createWorkTool = (deps: {
       task,
       modelName: deps.modelName,
       maxTurns: deps.maxTurns,
+      ...(deps.thinkingLevel ? { thinkingLevel: deps.thinkingLevel } : {}),
     };
     const taskId = deps.startTask(WORK_TASK_TYPE, deps.chatId, params, intention, deps.timeoutMs);
     return {

@@ -178,6 +178,7 @@ export const createPrimaryTools = (deps: PrimaryToolsDependencies): CahciuaTool[
       modelName: deps.chatConfig.tools.work.modelName,
       maxTurns: deps.chatConfig.tools.work.maxTurns,
       timeoutMs: deps.chatConfig.tools.work.timeoutMs,
+      thinkingLevel: deps.chatConfig.tools.work.thinkingLevel,
     }));
   }
 

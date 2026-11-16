@@ -109,6 +109,17 @@ describe('tools.work configuration', () => {
     expect(config.work).toEqual({ dir: './data/work', sandboxRoot: '/home/sandbox/work', contextWindow: 128_000, maxTokens: 16_000 });
   });
 
+  it('passes a thinking level through, per chat over default, and rejects unknown ones', () => {
+    const config = fixture({
+      default: { primary: { model: 'primary' }, tools: { work: { thinkingLevel: 'high' } } },
+      oc_room: { tools: { work: { thinkingLevel: 'max' } } },
+      oc_other: {},
+    });
+    expect(resolveChatConfig(config, 'oc_room').tools.work.thinkingLevel).toBe('max');
+    expect(resolveChatConfig(config, 'oc_other').tools.work.thinkingLevel).toBe('high');
+    expect(() => fixture({ default: { tools: { work: { thinkingLevel: 'extreme' } } }, oc_room: {} })).toThrow();
+  });
+
   it('rejects an unknown work model only when work is enabled', () => {
     expect(() => resolveChatConfig(fixture({
       default: { primary: { model: 'primary' }, tools: { work: { model: 'nope' } } },

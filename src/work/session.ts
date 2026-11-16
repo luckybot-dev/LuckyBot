@@ -13,6 +13,7 @@ import type { Logger } from '@guiiai/logg';
 import { createWorkModels } from './model-provider';
 import { buildQueryScript, createSandboxEnv, parseQueryOutput, shellQuote } from './sandbox-env';
 import { SKILL_SCAN_SCRIPT, parseSkillScan, renderSkillIndex } from './skills';
+import type { WorkThinkingLevel } from '../config/config';
 import type { LlmEndpoint } from '../llm/types';
 
 const execFileAsync = promisify(execFile);
@@ -43,6 +44,8 @@ export interface WorkJob {
   task: string;
   modelName: string;
   maxTurns: number;
+  /** Unset clears a level stored by an earlier job, back to pi-durable's `off`. */
+  thinkingLevel?: WorkThinkingLevel;
 }
 
 export interface WorkResult {
@@ -184,9 +187,10 @@ export const createWorkSessions = (options: WorkSessionsOptions): WorkSessions =
       maxTurns: job.maxTurns,
     };
     // `root` applies `agent` only when it creates the conversation; configure
-    // every time so model or maxTurns changes in config.yaml take effect.
+    // every time so model, maxTurns or thinkingLevel changes in config.yaml
+    // take effect (`null` clears a stored level back to pi-durable's `off`).
     const conversation = await harness.root(ctx, { agent });
-    await conversation.configure(agent, ctx);
+    await conversation.configure({ ...agent, thinkingLevel: job.thinkingLevel ?? null }, ctx);
     const index = renderSkillIndex(await scanSkills(cwd));
     const submission = await conversation.submit({
       requestId: job.requestId,

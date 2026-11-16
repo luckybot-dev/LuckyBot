@@ -313,6 +313,10 @@ chats:
         # model: "primary"   # defaults to primary.model
         maxTurns: 30
         timeoutSec: 1800
+        # Reasoning level of the work model: off | minimal | low | medium | high
+        # | xhigh | max, sent as reasoning_effort (xhigh/max verbatim, so pick
+        # one the endpoint accepts). Unset: off, no reasoning_effort is sent.
+        # thinkingLevel: "high"
 
   # Replace with a Telegram chat ID (or a Feishu `oc_...` group chat ID) to
   # enable residency and Driver processing.

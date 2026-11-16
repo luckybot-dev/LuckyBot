@@ -65,6 +65,11 @@ const ProbeSummaryMaxEstTokensSchema = v.pipe(v.number(), v.integer(), v.minValu
 // Bounds the window after a silent turn or a `no_action` probe, which does not
 // advance the bot's last action.
 const BashMaintainerWindowSecSchema = v.pipe(v.number(), v.integer(), v.minValue(1));
+// pi-ai's ModelThinkingLevel. `xhigh`/`max` are sent as `reasoning_effort` verbatim,
+// so pick one the work model's endpoint accepts.
+export const WORK_THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
+export type WorkThinkingLevel = typeof WORK_THINKING_LEVELS[number];
+const WorkThinkingLevelSchema = v.picklist(WORK_THINKING_LEVELS);
 
 // Group-participation knobs (see AGENTS.md "Participation And Turn Budget").
 // `style` steers the probe's bar for unaddressed chatter; `brakeMessages10m` is
@@ -192,6 +197,8 @@ const ChatConfigSchema = v.object({
       model: v.optional(v.pipe(v.string(), v.minLength(1))),
       maxTurns: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 30),
       timeoutSec: v.optional(v.pipe(v.number(), v.minValue(1)), 1800),
+      // Unset keeps pi-durable's default (`off`: no reasoning_effort is sent).
+      thinkingLevel: v.optional(WorkThinkingLevelSchema),
     }), {}),
   }),
   plugins: v.optional(v.record(v.string(), v.looseObject({
@@ -279,6 +286,7 @@ const ChatOverrideSchema = v.optional(v.partial(v.object({
       model: v.pipe(v.string(), v.minLength(1)),
       maxTurns: v.pipe(v.number(), v.integer(), v.minValue(1)),
       timeoutSec: v.pipe(v.number(), v.minValue(1)),
+      thinkingLevel: WorkThinkingLevelSchema,
     })),
   })),
   scenes: v.optional(v.record(v.string(), SceneProfileSchema)),
@@ -430,7 +438,7 @@ export interface ResolvedChatConfig {
     banSpammer: boolean;
     bash: { enabled: boolean; backgroundThresholdSec: number; requireMaintainer: boolean; maintainerWindowSec: number };
     /** `modelName` is a key of `models`, resolved from `work.model` or the primary model. */
-    work: { enabled: boolean; modelName: string; maxTurns: number; timeoutMs: number };
+    work: { enabled: boolean; modelName: string; maxTurns: number; timeoutMs: number; thinkingLevel?: WorkThinkingLevel };
   };
 }
 
@@ -636,6 +644,7 @@ export const resolveChatConfig = (config: Config, chatId: string): ResolvedChatC
         modelName: workModelName,
         maxTurns: merged.tools.work.maxTurns,
         timeoutMs: merged.tools.work.timeoutSec * 1000,
+        ...(merged.tools.work.thinkingLevel ? { thinkingLevel: merged.tools.work.thinkingLevel } : {}),
       },
     },
   };
