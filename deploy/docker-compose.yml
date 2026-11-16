@@ -30,16 +30,15 @@ services:
     # `node --import tsx src/index.ts` directly, not through a `tsx`/`pnpm`
     # wrapper, so src/startup's SIGTERM handler runs and SQLite closes cleanly).
     init: true
-    # The host has ~900 MB free and magpie shares it. 512m is well above a live
-    # run's peak; NODE_OPTIONS caps V8 old space at 320m (see the Dockerfile)
-    # so the heap stays well inside the cgroup limit and a leak surfaces as a
-    # controlled V8 OOM instead of the kernel OOM-killer picking a victim. No
-    # swap on the host, hence memswap_limit == mem_limit.
-    mem_limit: 512m
-    memswap_limit: 512m
-    cpus: 1
-    # Prefer killing the bot over the host's other services if memory ever runs
-    # out (higher = killed first).
+    # Memory and CPU come from the shared pool larkbot.slice (1G, no swap, 1.5
+    # CPUs; install the three larkbot*.slice units from this directory, see
+    # docs/deploy.md), not from per-container limits. NODE_OPTIONS caps V8 old
+    # space at 320m (see the Dockerfile), so a leak surfaces as a controlled V8
+    # OOM; larkbot-bot.slice's MemoryLow keeps that working set from being
+    # reclaimed for the sandbox.
+    cgroup_parent: larkbot-bot.slice
+    # Inside the pool the sandbox (500) is killed first; against the rest of the
+    # host, prefer killing the bot over other services (higher = killed first).
     oom_score_adj: 300
     pids_limit: 256
     # The image already sets USER node (uid 1000); repeat it so a compose-level
@@ -117,21 +116,23 @@ services:
       # connect, and the bot reaches it through the host network namespace.
       - "127.0.0.1:2222:2222"
     # Root filesystem read-only; only /tmp, /run and the work volume are
-    # writable. /run holds sshd's privsep directory and pid file.
+    # writable. /run holds sshd's privsep directory and pid file. /tmp is a
+    # volume, not a tmpfs: tmpfs pages are charged to the memory pool, and
+    # package installs and builds unpack there during work-session jobs.
     read_only: true
     tmpfs:
-      - /tmp:mode=1777,size=32m
       - /run:mode=755,size=8m
-    mem_limit: 192m
-    memswap_limit: 192m
-    cpus: 1
-    # Killed before the bot when memory is tight.
+    # Also the Pi Durable work-session execution environment. Memory and CPU
+    # come from the shared pool larkbot.slice, which the bot also draws on.
+    cgroup_parent: larkbot-sandbox.slice
+    # Killed before the bot when the pool is full.
     oom_score_adj: 500
-    pids_limit: 64
+    pids_limit: 256
     volumes:
       # The Bash tool's workspace. Named volume by default; the override
       # example shows binding it to a dedicated, size-limited filesystem.
       - sandbox-work:/home/sandbox/work
+      - sandbox-tmp:/tmp
       # The host key lives here so it survives container recreation; the bot
       # pins it in known_hosts. Delete the volume only together with that file.
       - sandbox-host-keys:/etc/ssh/host_keys
@@ -162,4 +163,5 @@ networks:
 volumes:
   larkbot-data:
   sandbox-work:
+  sandbox-tmp:
   sandbox-host-keys:

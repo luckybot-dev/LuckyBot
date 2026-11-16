@@ -41,6 +41,7 @@ export const BUILTIN_TOOL_NAMES: ReadonlySet<string> = new Set([
   'react',
   'end_turn',
   'bash',
+  'work',
   'kill_task',
   'read_task_output',
   'download_file',

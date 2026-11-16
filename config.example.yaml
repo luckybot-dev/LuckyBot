@@ -117,6 +117,18 @@ plugins:
 # chat with chats.<id>.memory below.
 memoryDir: "./data/memory"
 
+# Work mode (chats.<id>.tools.work): one long-lived Pi Durable conversation per
+# chat. Its sqlite store lives in <work.dir>/<chatId>/ on the bot's data volume
+# together with the model keys; commands and file access go through the
+# runtime.shell/readFile/writeFile argv into <work.sandboxRoot>/<chatId>/, a git
+# workspace with skills/ and notes/ that persists between jobs.
+work:
+  dir: "./data/work"
+  sandboxRoot: "/home/sandbox/work"
+  # Limits pi-ai assumes for the work model (config.yaml models carry none).
+  contextWindow: 128000
+  maxTokens: 16000
+
 # Out-of-loop watchdog: deterministic checks, never calls a model. Every
 # intervalSec it rearms a wake-up that was abandoned (permanent failure or
 # exhausted retries) at least rearmAfterSec ago -- once per failed context --
@@ -293,6 +305,14 @@ chats:
         # gate (bounds the window after silent turns and no_action probes).
         maintainerWindowSec: 600
         backgroundThresholdSec: 10
+      work:
+        # Offers the `work` tool: a job handed to the chat's Pi Durable work
+        # session, run in the background, report delivered as a runtime event.
+        # Needs runtime.* pointing at the sandbox; shares bash.requireMaintainer.
+        enabled: false
+        # model: "primary"   # defaults to primary.model
+        maxTurns: 30
+        timeoutSec: 1800
 
   # Replace with a Telegram chat ID (or a Feishu `oc_...` group chat ID) to
   # enable residency and Driver processing.

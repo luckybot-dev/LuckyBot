@@ -17,6 +17,7 @@ import type { PluginHost } from '../plugins/host';
 import type { PlatformIdentity, PlatformRuntime } from '../startup/platform';
 import type { TelegramDriverHooks, TelegramLiveHandlers, TelegramManager, TelegramPostStartupTasks } from '../telegram';
 import type { TelegramClients } from '../telegram/manager';
+import type { WorkSessions } from '../work/session';
 
 declare const tokenType: unique symbol;
 
@@ -48,6 +49,7 @@ export const TOKENS = {
   TELEGRAM_DRIVER_HOOKS: token<TelegramDriverHooks>('TelegramDriverHooks'),
   TELEGRAM_DRIVER_PLATFORM: token<DriverPlatform>('TelegramDriverPlatform'),
   PLUGIN_TOOL_TASKS: token<PluginToolTasks>('PluginToolTasks'),
+  WORK_SESSIONS: token<WorkSessions>('WorkSessions'),
   BACKGROUND_TASK_MANAGER: token<ReturnType<typeof createBackgroundTaskManager>>('BackgroundTaskManager'),
   DRIVER: token<ReturnType<typeof createDriver>>('Driver'),
   TELEGRAM_LIVE_HANDLERS: token<TelegramLiveHandlers>('TelegramLiveHandlers'),

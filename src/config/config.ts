@@ -185,6 +185,14 @@ const ChatConfigSchema = v.object({
       requireMaintainer: v.optional(v.boolean(), true),
       maintainerWindowSec: v.optional(BashMaintainerWindowSecSchema, 600),
     }), {}),
+    // Work mode: jobs handed to the chat's long-lived Pi Durable conversation,
+    // executed through the sandbox runtime argv. Shares the bash maintainer gate.
+    work: v.optional(v.object({
+      enabled: v.optional(v.boolean(), false),
+      model: v.optional(v.pipe(v.string(), v.minLength(1))),
+      maxTurns: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 30),
+      timeoutSec: v.optional(v.pipe(v.number(), v.minValue(1)), 1800),
+    }), {}),
   }),
   plugins: v.optional(v.record(v.string(), v.looseObject({
     enabled: v.optional(v.boolean(), false),
@@ -265,6 +273,12 @@ const ChatOverrideSchema = v.optional(v.partial(v.object({
       backgroundThresholdSec: v.number(),
       requireMaintainer: v.boolean(),
       maintainerWindowSec: BashMaintainerWindowSecSchema,
+    })),
+    work: v.partial(v.object({
+      enabled: v.boolean(),
+      model: v.pipe(v.string(), v.minLength(1)),
+      maxTurns: v.pipe(v.number(), v.integer(), v.minValue(1)),
+      timeoutSec: v.pipe(v.number(), v.minValue(1)),
     })),
   })),
   scenes: v.optional(v.record(v.string(), SceneProfileSchema)),
@@ -361,6 +375,17 @@ const ConfigSchema = v.object({
    * per-chat `memory` section.
    */
   memoryDir: v.optional(v.string(), './data/memory'),
+  /**
+   * Work mode storage. `dir` holds the per-chat Pi Durable sqlite stores on the
+   * bot's data volume (model keys never leave the bot process); `sandboxRoot`
+   * is where each chat's git workspace lives inside the sandbox.
+   */
+  work: v.optional(v.object({
+    dir: v.optional(v.string(), './data/work'),
+    sandboxRoot: v.optional(v.string(), '/home/sandbox/work'),
+    contextWindow: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 128_000),
+    maxTokens: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 16_000),
+  }), {}),
   plugins: v.optional(v.record(v.string(), v.unknown()), {}),
   watchdog: WatchdogSchema,
   runtime: RuntimeSchema,
@@ -404,6 +429,8 @@ export interface ResolvedChatConfig {
   tools: {
     banSpammer: boolean;
     bash: { enabled: boolean; backgroundThresholdSec: number; requireMaintainer: boolean; maintainerWindowSec: number };
+    /** `modelName` is a key of `models`, resolved from `work.model` or the primary model. */
+    work: { enabled: boolean; modelName: string; maxTurns: number; timeoutMs: number };
   };
 }
 
@@ -537,7 +564,7 @@ export const findChatsWithUnreachableShellGate = (config: Config): string[] => {
   if (config.maintainers.length > 0) return [];
   return getChatIds(config).filter(chatId => {
     const merged = mergeChatConfig(config, chatId);
-    return merged.tools.bash.enabled && merged.tools.bash.requireMaintainer;
+    return (merged.tools.bash.enabled || merged.tools.work.enabled) && merged.tools.bash.requireMaintainer;
   });
 };
 
@@ -546,6 +573,8 @@ export const resolveChatConfig = (config: Config, chatId: string): ResolvedChatC
   const merged = mergeChatConfig(config, chatId);
 
   const primaryModel = resolveModel(config, merged.primary.model);
+  const workModelName = merged.tools.work.model ?? merged.primary.model;
+  if (merged.tools.work.enabled) resolveModel(config, workModelName);
 
   return {
     primary: {
@@ -601,6 +630,12 @@ export const resolveChatConfig = (config: Config, chatId: string): ResolvedChatC
         backgroundThresholdSec: merged.tools.bash.backgroundThresholdSec,
         requireMaintainer: merged.tools.bash.requireMaintainer,
         maintainerWindowSec: merged.tools.bash.maintainerWindowSec,
+      },
+      work: {
+        enabled: merged.tools.work.enabled,
+        modelName: workModelName,
+        maxTurns: merged.tools.work.maxTurns,
+        timeoutMs: merged.tools.work.timeoutSec * 1000,
       },
     },
   };

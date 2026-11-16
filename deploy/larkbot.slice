@@ -1,0 +1,23 @@
+# Shared resource pool for the bot and the sandbox (docs/deploy.md section 8).
+# Install: cp larkbot*.slice /etc/systemd/system/ && systemctl daemon-reload
+#
+# The two containers join it through `cgroup_parent` in docker-compose.yml and
+# carry no memory limit of their own: whichever needs the memory gets it, and
+# the pool as a whole never exceeds MemoryMax. When it does fill, the kernel's
+# OOM killer picks inside the pool only, by oom_score_adj, so the sandbox (500)
+# goes before the bot (300) and nothing else on the host is touched.
+#
+# Docker's systemd cgroup driver creates a referenced slice implicitly, so the
+# containers start without these files too, but then without any limit.
+[Unit]
+Description=LarkBot resource pool (bot + sandbox)
+
+[Slice]
+MemoryAccounting=yes
+MemoryMax=1G
+# Keep the pool out of swap: memory beyond 1G is an OOM inside the pool, not
+# slow host-wide paging.
+MemorySwapMax=0
+CPUAccounting=yes
+# Half of the host's 2 cores; the host's other services keep the rest.
+CPUQuota=100%

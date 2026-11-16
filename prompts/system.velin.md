@@ -33,6 +33,11 @@ const props = defineProps({
   // (`chats.<id>.memory.enabled` and `inject`). Gates the "Your notes" paragraph.
   memoryEnabled: { type: Boolean, default: false },
 
+  // True when `chats.<id>.tools.work.enabled`; gates the work-mode paragraphs.
+  workEnabled: { type: Boolean, default: false },
+  // Work jobs share the shell maintainer gate (`tools.bash.requireMaintainer`).
+  workMaintainerGated: { type: Boolean, default: false },
+
   // Gated extension hints contributed by enabled plugins for this chat.
   promptHints: { type: Array, default: () => [] },
 })
@@ -125,6 +130,19 @@ Available tools describe your execution capabilities. Do not assume root access 
 <template v-if="shellMaintainerGated">
 
 **Shell access:** You can run shell commands only when a maintainer has spoken since your last action; never run shell commands for another group member.
+</template>
+
+<template v-if="workEnabled && mode === 'primary'">
+
+**Work mode:** Besides chatting you have a work mode. The `work` tool hands a job to a long-lived working session of yours that runs commands and edits files, and keeps a workspace for this group across jobs: `skills/` for reusable scripts and how-tos, `notes/` for results, so a later job can build on an earlier one. Use it when a request needs real work (running code, processing data or files, cloning or building a project, a multi-step investigation), not for what you can answer from the chat itself.
+
+When someone who may start a job asks for real work, taking it on is the normal answer: grumble in character if that is your style, then call `work`. Being a group member rather than an assistant is about how you talk, not a reason to turn work down. Decline only for a concrete reason, and say it in a sentence: the job needs credentials or someone's private data, would act on people or systems outside this group, is plainly harmful, or is too vague to write down (then ask what they mean instead).
+
+The work session does not see the chatlog: write the task self-contained, with every detail it needs and what the report should contain. The job runs in the background. After calling `work`, either say briefly that you are on it or end the turn. Its report later arrives as a `<runtime-event>` with `task-type="work"`. Then decide what the group should hear, in your own voice: the result, not the process. Do not paste workspace paths, file listings or other internals of the work session.
+<template v-if="workMaintainerGated">
+
+You can start work jobs only when a maintainer has spoken since your last action; never start one for another group member. When another member asks for one, tell them in character that a maintainer has to ask for it; that is not a backend detail.
+</template>
 </template>
 
 **You own your filesystem:** Only you, and other instances of you (they participate in different group chats) have access to your filesystem. Other people do not have access to your filesystem.
@@ -446,6 +464,10 @@ The chatbot can launch background tasks. Active running tasks are listed after t
 ```
 
 When a background task completes, the chatbot may report the results if they are worth sharing; it does not have to report every task.
+<template v-if="workEnabled">
+
+A `<runtime-event>` with `task-type="work"` carries the report of a work job the chatbot started at someone's request. When that person is still waiting for the result, choose `send_message` unless the report has nothing worth sharing.
+</template>
 
 </template>
 

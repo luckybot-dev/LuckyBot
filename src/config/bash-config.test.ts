@@ -96,3 +96,35 @@ describe('findChatsWithUnreachableShellGate', () => {
     expect(findChatsWithUnreachableShellGate(config)).toEqual([]);
   });
 });
+
+describe('tools.work configuration', () => {
+  it('is off by default and falls back to the primary model', () => {
+    const config = fixture({ default: { primary: { model: 'primary' }, tools: {} }, oc_room: {} });
+    expect(resolveChatConfig(config, 'oc_room').tools.work).toEqual({
+      enabled: false,
+      modelName: 'primary',
+      maxTurns: 30,
+      timeoutMs: 1_800_000,
+    });
+    expect(config.work).toEqual({ dir: './data/work', sandboxRoot: '/home/sandbox/work', contextWindow: 128_000, maxTokens: 16_000 });
+  });
+
+  it('rejects an unknown work model only when work is enabled', () => {
+    expect(() => resolveChatConfig(fixture({
+      default: { primary: { model: 'primary' }, tools: { work: { model: 'nope' } } },
+      oc_room: {},
+    }), 'oc_room')).not.toThrow();
+    expect(() => resolveChatConfig(fixture({
+      default: { primary: { model: 'primary' }, tools: { work: { enabled: true, model: 'nope' } } },
+      oc_room: {},
+    }), 'oc_room')).toThrow(/Unknown model/);
+  });
+
+  it('counts a maintainer-gated work tool as an unreachable gate', () => {
+    const config = fixture({
+      default: { tools: { bash: { enabled: false }, work: { enabled: true } } },
+      oc_room: {},
+    });
+    expect(findChatsWithUnreachableShellGate(config)).toEqual(['oc_room']);
+  });
+});

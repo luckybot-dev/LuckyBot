@@ -1,0 +1,11 @@
+# The bot's share of larkbot.slice (systemd nests it there by the dash in the
+# name). Not a limit: MemoryLow protects the bot's working set from reclaim
+# while the sandbox is under pressure, and CPUWeight favours it when the pool's
+# CPU is contended. The V8 heap is capped separately by NODE_OPTIONS
+# (--max-old-space-size=320, see the Dockerfile).
+[Unit]
+Description=LarkBot bot container
+
+[Slice]
+MemoryLow=320M
+CPUWeight=200

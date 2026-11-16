@@ -47,7 +47,7 @@ const makeChatConfig = (): ResolvedChatConfig => ({
   animationToText: { enabled: false, maxFrames: 0, maxConcurrency: 1 },
   customEmojiToText: { enabled: false, maxFrames: 0, maxConcurrency: 1 },
   plugins: {},
-  tools: { banSpammer: false, bash: { enabled: true, backgroundThresholdSec: 10, requireMaintainer: false, maintainerWindowSec: 600 } },
+  tools: { banSpammer: false, bash: { enabled: true, backgroundThresholdSec: 10, requireMaintainer: false, maintainerWindowSec: 600 }, work: { enabled: false, modelName: 'm', maxTurns: 30, timeoutMs: 1_800_000 } },
 });
 
 const buildRC = (): RenderedContext => [

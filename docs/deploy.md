@@ -27,7 +27,7 @@ host (Debian 13, arm64)
 ├── magpie gateway            127.0.0.1:3425        (pre-existing)
 ├── docker
 │   ├── larkbot   network_mode: host,           no published ports
-│   │             mem 512m, cpus 1, pids 256, oom_score_adj 300
+│   │             cgroup larkbot-bot.slice, pids 256, oom_score_adj 300
 │   │             user 1000:1000, read_only, tmpfs /tmp/cahciua 24m + /tmp 64m
 │   │             /app/data          -> volume larkbot-data (or a bind)
 │   │             /app/config.yaml   -> ../config.yaml            (ro)
@@ -37,11 +37,13 @@ host (Debian 13, arm64)
 │   │
 │   └── sandbox   bridge sandbox-net 172.31.250.0/24, dns 1.1.1.1/8.8.8.8
 │                 127.0.0.1:2222 -> 2222/tcp only
-│                 mem 192m, cpus 1, pids 64, oom_score_adj 500
-│                 read_only, cap_drop ALL, no-new-privileges
-│                 /home/sandbox/work -> volume sandbox-work
+│                 cgroup larkbot-sandbox.slice, pids 256, oom_score_adj 500
+│                 read_only, cap_drop ALL, no-new-privileges, tmpfs /run 8m
+│                 /home/sandbox/work -> volume sandbox-work (or a bind)
+│                 /tmp               -> volume sandbox-tmp  (or a bind)
 │                 /etc/ssh/host_keys -> volume sandbox-host-keys
 │                 authorized_keys    -> ../.config/sandbox_authorized_keys (ro)
+├── systemd larkbot.slice: MemoryMax 1G, no swap, CPUQuota 100%, shared by both
 └── iptables DOCKER-USER + INPUT: sandbox -> LAN/host blocked, internet allowed
     (plus an ip rule skipping a host TUN proxy when BYPASS_TUN=1)
 ```
@@ -320,9 +322,17 @@ regenerate `sandbox_known_hosts` the same way before starting the bot.
 
 ### 3.6 Where the data lives
 
-By default the SQLite database is the named volume `larkbot_larkbot-data` and
-the sandbox workspace is `larkbot_sandbox-work`. To put either on a specific
-filesystem, use the override example:
+Work mode (`chats.<id>.tools.work`) keeps its durable conversation in
+`data/work/<chatId>/session.sqlite` on the bot's data volume and its git
+workspace (`skills/`, `notes/`) in the sandbox under
+`/home/sandbox/work/<chatId>/`. Back up both together: the transcript refers
+to files in the workspace.
+
+By default the SQLite database is the named volume `larkbot_larkbot-data`, the
+sandbox workspace is `larkbot_sandbox-work` and the sandbox `/tmp` is
+`larkbot_sandbox-tmp` (on disk, not tmpfs: tmpfs pages are charged to the
+memory pool, see 8). To put any of them on a specific filesystem, use the
+override example:
 
 ```sh
 cd /srv/larkbot/deploy
@@ -330,10 +340,29 @@ cp docker-compose.override.example.yml docker-compose.override.yml
 cp .env.example .env                     # sets COMPOSE_FILE=...override.yml
 # edit the paths, create the directories (a SUBDIRECTORY of the filesystem,
 # never its mount point), then make them writable by uid 1000:
-sudo mkdir -p /srv/larkbot/data /srv/larkbot/sandbox-work
+sudo mkdir -p /srv/larkbot/data /srv/larkbot/sandbox-work /srv/larkbot/sandbox-tmp
 sudo chown 1000:1000 /srv/larkbot/data /srv/larkbot/sandbox-work
+sudo chmod 1777 /srv/larkbot/sandbox-tmp
 sudo docker compose up -d
 ```
+
+To cap the sandbox's disk use without a spare partition, give it a loop-mounted
+ext4 image (the reference host uses 4 GB):
+
+```sh
+sudo truncate -s 4G /opt/larkbot-data/sandbox.img
+sudo mkfs.ext4 -q -m 0 -L larkbot-sandbox /opt/larkbot-data/sandbox.img
+sudo mkdir -p /srv/larkbot-sandbox
+echo '/opt/larkbot-data/sandbox.img /srv/larkbot-sandbox ext4 loop,nodev,nosuid,noatime,nofail,x-systemd.before=docker.service 0 2' \
+  | sudo tee -a /etc/fstab
+sudo systemctl daemon-reload && sudo mount /srv/larkbot-sandbox
+sudo mkdir /srv/larkbot-sandbox/work /srv/larkbot-sandbox/tmp
+sudo chown 1000:1000 /srv/larkbot-sandbox/work
+sudo chmod 1777 /srv/larkbot-sandbox/tmp
+```
+
+and bind `/srv/larkbot-sandbox/work` and `/srv/larkbot-sandbox/tmp` to
+`/home/sandbox/work` and `/tmp` in the override. Both share the image's space.
 
 Notes:
 
@@ -719,15 +748,32 @@ firewall only covers IPv4, and a host transparent proxy bypasses it unless the
 
 ## 8. Resources
 
-- Bot: `mem_limit 512m`, `memswap_limit 512m`, `cpus 1`, `pids_limit 256`,
-  `oom_score_adj 300`, `NODE_OPTIONS=--max-old-space-size=320` (baked into the
-  image), `read_only`. `/tmp/cahciua` (24 MB) holds the LLM dumps;
-  `/tmp` (64 MB) holds live background-task output (`os.tmpdir()`), which the app does not
-  size-cap — keep it generously larger than the biggest expected build/test log.
-- Sandbox: `mem_limit 192m`, `cpus 1`, `pids_limit 64`, `oom_score_adj 500`,
-  `read_only`, tmpfs `/tmp` (32 MB) and `/run` (8 MB). Raise the `/tmp` size if
-  the Bash tool must unpack large packages; that memory counts against the
-  container's limit.
+- Shared pool: both containers run under the systemd slice `larkbot.slice`
+  (`MemoryMax=1G`, `MemorySwapMax=0`, `CPUQuota=100%`) through compose
+  `cgroup_parent`; neither has a limit of its own, so either may use whatever
+  the other leaves. Children: `larkbot-bot.slice` (`MemoryLow=320M`,
+  `CPUWeight=200`) protects the bot's working set from reclaim, and
+  `larkbot-sandbox.slice` (`CPUWeight=100`). An OOM inside the pool picks by
+  `oom_score_adj`, so a runaway sandbox job is killed before the bot. Install
+  the unit files once, before `docker compose up`:
+
+  ```sh
+  sudo cp deploy/larkbot*.slice /etc/systemd/system/
+  sudo systemctl daemon-reload
+  systemctl show larkbot.slice -p MemoryMax -p MemorySwapMax -p CPUQuotaPerSecUSec
+  ```
+
+  Without them Docker still creates the slices, but with no limit at all.
+  tmpfs pages are charged to the pool, which is why the sandbox `/tmp` is a
+  disk volume.
+- Bot: `pids_limit 256`, `oom_score_adj 300`,
+  `NODE_OPTIONS=--max-old-space-size=320` (baked into the image), `read_only`.
+  `/tmp/cahciua` (24 MB) holds the LLM dumps; `/tmp` (64 MB) holds live
+  background-task output (`os.tmpdir()`), which the app does not size-cap —
+  keep it generously larger than the biggest expected build/test log.
+- Sandbox: `pids_limit 256`, `oom_score_adj 500`, `read_only`, tmpfs `/run`
+  (8 MB); `/tmp` and the workspace are on disk (3.6), capped only by their
+  filesystem.
 - Both containers rotate their logs at 3 x 10 MB through the json-file driver.
 - Images (arm64, measured after `docker load`): `docker images` reports ~810 MB
   (bot) and ~384 MB (sandbox); the `docker save` exports are ~175 MB and

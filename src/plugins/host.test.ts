@@ -60,6 +60,7 @@ const makeMockConfig = (pluginOverrides: Record<string, unknown> = {}): Config =
           requireMaintainer: true,
           maintainerWindowSec: 600,
         },
+        work: { enabled: false, maxTurns: 30, timeoutSec: 1800 },
       },
       plugins: {},
     },

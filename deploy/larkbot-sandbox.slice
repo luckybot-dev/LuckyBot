@@ -1,0 +1,8 @@
+# The sandbox's share of larkbot.slice. No limit of its own: it may use
+# whatever the bot leaves of the pool, and is the first OOM victim inside it
+# (oom_score_adj 500 in docker-compose.yml).
+[Unit]
+Description=LarkBot sandbox container
+
+[Slice]
+CPUWeight=100

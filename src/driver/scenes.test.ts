@@ -84,6 +84,7 @@ describe('scene overrides', () => {
     tools: {
       banSpammer: false,
       bash: { enabled: false, backgroundThresholdSec: 10, requireMaintainer: true, maintainerWindowSec: 600 },
+      work: { enabled: false, modelName: 'm', maxTurns: 30, timeoutMs: 1_800_000 },
     },
   };
 

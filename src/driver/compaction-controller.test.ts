@@ -58,7 +58,7 @@ const makeController = (rendered: ReturnType<typeof signal<RenderedContext>>) =>
       animationToText: { enabled: false, maxFrames: 1, maxConcurrency: 1 },
       customEmojiToText: { enabled: false, maxFrames: 1, maxConcurrency: 1 },
       plugins: {},
-      tools: { banSpammer: false, bash: { enabled: true, backgroundThresholdSec: 10, requireMaintainer: true, maintainerWindowSec: 600 } },
+      tools: { banSpammer: false, bash: { enabled: true, backgroundThresholdSec: 10, requireMaintainer: true, maintainerWindowSec: 600 }, work: { enabled: false, modelName: 'm', maxTurns: 30, timeoutMs: 1_800_000 } },
     },
     context: rendered,
     compactionMeta: signal<CompactionSessionMeta | null>(null),

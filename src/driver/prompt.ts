@@ -51,6 +51,10 @@ export const renderSystemPrompt = async (params: {
   // Person memory is injected into this chat's prompts. Gates the "Your notes"
   // paragraph; absent/false renders a byte-identical prompt.
   memoryEnabled?: boolean;
+  // `tools.work.enabled`, and whether work jobs share the maintainer gate.
+  // Absent/false renders a byte-identical prompt.
+  workEnabled?: boolean;
+  workMaintainerGated?: boolean;
   // Gated extension hints contributed by enabled plugins for this chat.
   promptHints?: string[];
 }) => {

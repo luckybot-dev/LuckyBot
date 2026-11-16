@@ -83,7 +83,7 @@ const gate = (rc: RenderedContext, trs: TurnResponseV2[] = [], extra: {
 
 describe('resolveBashGate', () => {
   it('gates exactly the shell and background-task tools', () => {
-    expect([...SHELL_TOOL_NAMES].sort()).toEqual(['bash', 'kill_task', 'read_task_output']);
+    expect([...SHELL_TOOL_NAMES].sort()).toEqual(['bash', 'kill_task', 'read_task_output', 'work']);
   });
 
   it('opens on a maintainer message after the bot last acted', () => {
@@ -203,7 +203,7 @@ const makeChatConfig = (requireMaintainer: boolean): ResolvedChatConfig => ({
   animationToText: { enabled: false, maxFrames: 0, maxConcurrency: 1 },
   customEmojiToText: { enabled: false, maxFrames: 0, maxConcurrency: 1 },
   plugins: {},
-  tools: { banSpammer: false, bash: { enabled: true, backgroundThresholdSec: 10, requireMaintainer, maintainerWindowSec: 600 } },
+  tools: { banSpammer: false, bash: { enabled: true, backgroundThresholdSec: 10, requireMaintainer, maintainerWindowSec: 600 }, work: { enabled: false, modelName: 'm', maxTurns: 30, timeoutMs: 1_800_000 } },
 });
 
 const decideEntries = (callId: string): ConversationEntry[] => [{

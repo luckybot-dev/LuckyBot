@@ -11,8 +11,9 @@
 #   cp docker-compose.override.example.yml docker-compose.override.yml
 #   cp .env.example .env            # then set COMPOSE_FILE as described there
 #   # edit the two paths below, then:
-#   sudo mkdir -p /srv/larkbot/data /srv/larkbot/sandbox-work
+#   sudo mkdir -p /srv/larkbot/data /srv/larkbot/sandbox-work /srv/larkbot/sandbox-tmp
 #   sudo chown 1000:1000 /srv/larkbot/data /srv/larkbot/sandbox-work
+#   sudo chmod 1777 /srv/larkbot/sandbox-tmp
 #   sudo docker compose up -d
 #
 # `create_host_path: false` makes compose fail loudly when a path is missing
@@ -59,5 +60,12 @@ services:
       - type: bind
         source: /srv/larkbot/sandbox-work
         target: /home/sandbox/work
+        bind:
+          create_host_path: false
+      # Its /tmp, on the same filesystem (mode 1777). Not a tmpfs: tmpfs pages
+      # count against the shared memory pool (larkbot.slice).
+      - type: bind
+        source: /srv/larkbot/sandbox-tmp
+        target: /tmp
         bind:
           create_host_path: false

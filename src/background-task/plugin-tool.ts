@@ -36,7 +36,7 @@ type StartTask = (
   timeoutMs: number,
 ) => number;
 
-const truncateSummary = (content: string): { summary: string; truncated: boolean } => {
+export const truncateSummary = (content: string): { summary: string; truncated: boolean } => {
   if (content.length <= PLUGIN_TOOL_SUMMARY_MAX_CHARS)
     return { summary: content, truncated: false };
   let cut = PLUGIN_TOOL_SUMMARY_MAX_CHARS;

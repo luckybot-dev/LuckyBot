@@ -38,6 +38,8 @@ import {
 } from '../../telegram';
 import { createModerationService } from '../../telegram/moderation';
 import { createModerationApi } from '../../telegram/moderation-api';
+import { createWorkSessions } from '../../work/session';
+import { createWorkTaskFactory } from '../../work/task';
 import type { Registrar } from '../registrar';
 import { TOKENS } from '../tokens';
 
@@ -66,6 +68,26 @@ export const registerDriver = ({ get, register }: Registrar): void => {
   });
 
   register(TOKENS.PLUGIN_TOOL_TASKS, createPluginToolTasks);
+  // Lazy per chat: a harness and its sqlite store open on the first job only.
+  register(TOKENS.WORK_SESSIONS, () => {
+    const config = get(TOKENS.CONFIG);
+    const runtime = get(TOKENS.RUNTIME_CONFIG);
+    const models = Object.fromEntries(Object.keys(config.models).map(name => [name, resolveModel(config, name)]));
+    return createWorkSessions({
+      dir: config.work.dir,
+      sandboxRoot: config.work.sandboxRoot,
+      contextWindow: config.work.contextWindow,
+      maxTokens: config.work.maxTokens,
+      runtime: {
+        shell: runtime.shell,
+        readFile: runtime.readFile,
+        writeFile: runtime.writeFile,
+        readFileSizeLimit: runtime.readFileSizeLimit,
+      },
+      models,
+      logger: get(TOKENS.LOGGER).withContext('work'),
+    });
+  });
 
   register(TOKENS.BACKGROUND_TASK_MANAGER, () => {
     const db = get(TOKENS.DB);
@@ -83,6 +105,7 @@ export const registerDriver = ({ get, register }: Registrar): void => {
     });
     manager.registerFactory(shellTaskFactory);
     manager.registerFactory(get(TOKENS.PLUGIN_TOOL_TASKS).factory);
+    manager.registerFactory(createWorkTaskFactory(get(TOKENS.WORK_SESSIONS)));
     return manager;
   });
 

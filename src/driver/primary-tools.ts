@@ -7,6 +7,7 @@ import {
   createAttachmentDownloader,
   createBanSpammerTool,
   createBashTool,
+  createWorkTool,
   createDownloadFileTool,
   createEndTurnTool,
   createKillTaskTool,
@@ -167,6 +168,16 @@ export const createPrimaryTools = (deps: PrimaryToolsDependencies): CahciuaTool[
       startTask: deps.backgroundTask.startTask,
       sessionId: deps.chatId,
       backgroundThresholdSec: deps.chatConfig.tools.bash.backgroundThresholdSec,
+    }));
+  }
+
+  if (deps.chatConfig.tools.work.enabled) {
+    tools.push(createWorkTool({
+      startTask: deps.backgroundTask.startTask,
+      chatId: deps.chatId,
+      modelName: deps.chatConfig.tools.work.modelName,
+      maxTurns: deps.chatConfig.tools.work.maxTurns,
+      timeoutMs: deps.chatConfig.tools.work.timeoutMs,
     }));
   }
 

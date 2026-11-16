@@ -32,9 +32,10 @@ export const startApp = async (): Promise<void> => {
   const driverInput = container.get(TOKENS.DRIVER_INPUT_BUS);
   const backgroundTasks = container.get(TOKENS.BACKGROUND_TASK_MANAGER);
   const pluginHost = container.get(TOKENS.PLUGIN_HOST);
+  const workSessions = container.get(TOKENS.WORK_SESSIONS);
 
   for (const chatId of findChatsWithUnreachableShellGate(container.get(TOKENS.CONFIG)))
-    logger.withFields({ chatId }).warn('tools.bash is enabled and maintainer-gated, but no maintainers are configured; shell tools will never be exposed in this chat');
+    logger.withFields({ chatId }).warn('tools.bash or tools.work is enabled and maintainer-gated, but no maintainers are configured; shell and work tools will never be exposed in this chat');
 
   let platformStartAttempted = false;
   let stopPromise: Promise<void> | undefined;
@@ -53,6 +54,9 @@ export const startApp = async (): Promise<void> => {
       if (pluginHost.isRunning()) await attempt(pluginHost.stop);
       await attempt(driver.stop);
       await attempt(backgroundTasks.shutdown);
+      // After the task checkpoint: paused work tasks stop following their runs
+      // first, then the durable runs are sealed and resume on the next start.
+      await attempt(workSessions.close);
       if (platformStartAttempted) await attempt(platform.stop);
       await attempt(() => {
         db.$client.close();

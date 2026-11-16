@@ -15,3 +15,4 @@ export type { SendMessageAttachment } from './send-message';
 export { toToolSchema } from './schema';
 export { createTool } from './create-tool';
 export type { CahciuaTool } from './types';
+export { createWorkTool } from './work';

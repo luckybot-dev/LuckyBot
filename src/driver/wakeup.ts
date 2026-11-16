@@ -139,6 +139,10 @@ export const executeWakeup = async (params: {
   else
     params.log.withFields({ chatId: params.chatId, interrupted, reason: bashGate.reason }).debug('Bash tool gate closed (bash disabled)');
   const shellMaintainerGated = params.chatConfig.tools.bash.enabled && params.chatConfig.tools.bash.requireMaintainer;
+  const workEnabled = params.chatConfig.tools.work.enabled;
+  const workPromptProps = workEnabled
+    ? { workEnabled: true, ...(params.chatConfig.tools.bash.requireMaintainer ? { workMaintainerGated: true } : {}) }
+    : {};
   const participation = params.chatConfig.participation;
   const backgroundTasks = params.getActiveBackgroundTasks(params.chatId);
   const timeNow = localTimeNow();
@@ -209,6 +213,7 @@ export const executeWakeup = async (params: {
       botInteraction: participation.botInteraction,
       brakeMessages10m: participation.brakeMessages10m,
       botRounds: participation.botRounds,
+      ...workPromptProps,
     });
     const entries = [...probeContext.entries];
     injectLateBindingPrompt(entries, await renderLateBindingPrompt({
@@ -311,6 +316,7 @@ export const executeWakeup = async (params: {
       brakeMessages10m: participation.brakeMessages10m,
       botRounds: participation.botRounds,
       ...(memoryEnabled ? { memoryEnabled: true } : {}),
+      ...workPromptProps,
       ...(params.promptHints && params.promptHints.length > 0 ? { promptHints: params.promptHints } : {}),
     });
     injectLateBindingPrompt(primaryContext.entries, await renderLateBindingPrompt({

@@ -2,12 +2,12 @@ import { lastActedAtMs } from './context';
 import type { TurnResponseV2 } from './types';
 import type { RenderedContext } from '../rendering/types';
 
-// Tools that exist only to run host shell commands or manage the background
-// tasks such commands start. `tools.bash.requireMaintainer` hides all three
+// Tools that run commands (host bash, or a work job in the sandbox) or manage
+// the background tasks they start. `tools.bash.requireMaintainer` hides them all
 // together: with the gate closed the model cannot run a command or reach a task
 // started by a previous maintainer-gated turn. Background-task completion still
 // reaches the model as a runtime event, and it can report from that summary.
-export const SHELL_TOOL_NAMES: ReadonlySet<string> = new Set(['bash', 'kill_task', 'read_task_output']);
+export const SHELL_TOOL_NAMES: ReadonlySet<string> = new Set(['bash', 'work', 'kill_task', 'read_task_output']);
 
 export interface BashGateDecision {
   open: boolean;
