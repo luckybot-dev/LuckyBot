@@ -27,9 +27,64 @@ On top of it, LuckyBot adds:
 - **Telegram Support:** Inherited full-featured Telegram adapter powered by TDLib with userbot/bot separation, media understanding, and spam moderation.
 - **Deterministic Context Pipeline (DCP):** Pure reducer architecture (`IC' = reduce(IC, event)`) that projects canonical platform events into in-memory context and renders provider-independent XML (`RC`) optimized for prompt-prefix caching.
 - **Per-Person Long-Term Memory (Phase 1):** Human-readable Markdown cards per member (`people/<open_id>.md`) and self-notes (`SELF.md`), maintained by an asynchronous background consolidator with strict provenance validation, owner-evidence requirements, and prompt-injection safety guards.
-- **Safe & Bounded Tool Execution:** Strict per-turn budgets (tool rounds, work-tool limits, model deadlines) prevent runaway loops. System shell access (`bash`, `kill_task`, `read_task_output`) is strictly gated by a trusted maintainer list and executed inside an isolated sandbox container.
+- **Work Mode:** The `work` tool hands a self-contained job (running code, processing files, multi-step investigation) to one long-lived [Pi Durable](https://github.com/earendil-works/pi/tree/main/packages/durable) session per chat. It runs in the background inside the sandbox container, keeps a per-group git workspace of reusable [Agent Skills](https://agentskills.io/specification) (`skills/`) and results (`notes/`), survives restarts, and reports back as a runtime event that the bot retells in its own voice.
+- **Safe & Bounded Tool Execution:** Strict per-turn budgets (tool rounds, work-tool limits, model deadlines) prevent runaway loops. System shell access (`bash`, `work`, `kill_task`, `read_task_output`) is strictly gated by a trusted maintainer list and executed inside an isolated sandbox container.
 - **Autonomous Context Compaction:** Background compaction controller summarizes older context when estimated token counts exceed thresholds, preserving conversation continuity.
 - **Modular Plugin System:** Capability-based plugin host running independent extension modules (mounted from `plugins/`, e.g. group mini-game webhooks, web search & fetch) with tool and scene extension points, strict memory/chat privacy isolation, and per-chat gating.
+
+## Architecture
+
+Every platform event becomes a canonical event, is persisted, and is folded by a pure reducer into the in-memory context (IC), which is rendered to provider-independent XML (RC). The Driver decides per chat whether and how to take part; background controllers keep memory and context size in check without blocking a turn.
+
+```mermaid
+flowchart TD
+  im["Feishu / Lark long connection · Telegram TDLib"]
+  adapt["Adaptation → CanonicalIMEvent"]
+  sink[("SQLite event archive")]
+  proj["Projection: IC' = reduce(IC, event)"]
+  render["Rendering: IC → XML (RC)"]
+  sched["Scheduler: debounce · retry · watchdog"]
+  probe{"Probe: act now?"}
+  primary["Primary tool loop, bounded by TurnBudget"]
+  plugins["Plugin host<br/>web · cron · tavern · redact"]
+  tasks["Background tasks<br/>bash · work · plugin tools"]
+  work["Work session<br/>Pi Durable, one per chat"]
+  sandbox[("Sandbox container<br/>per-group skills/ · notes/")]
+  compaction["Compaction"]
+  memory["Person memory"]
+
+  im --> adapt --> sink --> proj --> render --> sched --> probe -->|activate| primary
+  primary -->|"send_message · react"| im
+  primary <-->|"tools · chat.publish · ask"| plugins
+  primary --> tasks
+  tasks -->|"bash, maintainer-gated"| sandbox
+  tasks -->|"work, maintainer-gated"| work -->|"commands · files"| sandbox
+  tasks -.->|"report as runtime event"| sched
+  sink -.-> compaction -.->|"summary + cursor"| proj
+  sink -.-> memory -.->|"notes in the late-binding prompt"| primary
+```
+
+Dotted arrows run in the background and never block a turn. Probe, primary, compaction, memory consolidation, media captions, plugins and the work session all call models through one non-streaming boundary (`src/llm/`) speaking `openai-chat`, `anthropic-messages` and `responses`. The work session's harness and model keys stay in the bot process; only its commands and file access reach the sandbox.
+
+A wake-up never obliges the bot to speak. The probe judges everything since the bot last acted; only an activation runs the primary loop, which ends with a message, a reaction, or a deliberate silence:
+
+```mermaid
+flowchart TD
+  input["New messages or a runtime event"] --> wait["Debounce: typing and the trigger sender's follow-ups extend the delay"]
+  wait --> cont{"Interrupted tool loop<br/>still open?"}
+  cont -->|yes| step
+  cont -->|no| probe{"Probe decides"}
+  probe -->|no_action| idle["Stay silent"]
+  probe -->|react_only| react["react, then end_turn"]
+  probe -->|send_message| step["Primary step<br/>(a tool call is required)"]
+  step --> tools["Run tools<br/>send_message · react · read_image · bash · work · plugins"]
+  tools --> budget{"Budget left and<br/>follow-up needed?"}
+  budget -->|yes| step
+  budget -->|no| close["Turn ends<br/>(one wrap-up step first if the budget ran out)"]
+  tools -->|"long job"| bg["Background task"] -.->|"report wakes the chat"| input
+```
+
+Source layout and the binding invariants behind each box are in [AGENTS.md](AGENTS.md); the pipeline rationale is in [docs/dcp-design.md](docs/dcp-design.md).
 
 ## Quick Start
 
