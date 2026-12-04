@@ -46,7 +46,7 @@ flowchart TD
   sched["Scheduler: debounce · retry · watchdog"]
   probe{"Probe: act now?"}
   primary["Primary tool loop, bounded by TurnBudget"]
-  plugins["Plugin host<br/>web · cron · tavern · redact"]
+  plugins["Plugin host<br/>web · cron · tavern · redact · musicgo"]
   tasks["Background tasks<br/>bash · work · plugin tools"]
   work["Work session<br/>Pi Durable, one per chat"]
   sandbox[("Sandbox container<br/>per-group skills/ · notes/")]
