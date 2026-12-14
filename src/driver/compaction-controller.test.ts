@@ -10,7 +10,7 @@ vi.mock('./compaction', async importOriginal => ({
 import { runCompaction } from './compaction';
 import { COMPACTION_RETRY_BASE_MS, createCompactionController } from './compaction-controller';
 import { DEFAULT_TURN_BUDGET } from './turn-loop';
-import type { CompactionSessionMeta } from './types';
+import type { CompactionSessionMeta, TurnResponseV2 } from './types';
 import { DEFAULT_MEMORY_CONFIG } from '../memory/types';
 import type { RenderedContext } from '../rendering/types';
 
@@ -37,7 +37,14 @@ const meta = (cursor: number): CompactionSessionMeta => ({
   cacheWriteTokens: 0,
 });
 
-const makeController = (rendered: ReturnType<typeof signal<RenderedContext>>) =>
+const makeController = (
+  rendered: ReturnType<typeof signal<RenderedContext>>,
+  overrides: {
+    compaction?: { maxContextEstTokens: number; workingWindowEstTokens: number };
+    turnResponses?: TurnResponseV2[];
+    compactionMeta?: CompactionSessionMeta;
+  } = {},
+) =>
   createCompactionController({
     chatId: 'chat',
     chatConfig: {
@@ -50,7 +57,7 @@ const makeController = (rendered: ReturnType<typeof signal<RenderedContext>>) =>
       sendTypingAction: false,
       blockedUserIds: [],
       debounce: { initialDelayMs: 1, typingExtendMs: 1, maxDelayMs: 1 },
-      compaction: { maxContextEstTokens: 1, workingWindowEstTokens: 1 },
+      compaction: overrides.compaction ?? { maxContextEstTokens: 1, workingWindowEstTokens: 1 },
       probe: { model: { apiBaseUrl: 'mock', apiKey: 'key', model: 'probe', apiFormat: 'openai-chat' }, timeoutMs: 1_000, contextEstTokens: 20_000, summaryMaxEstTokens: 20_000 },
       participation: { style: 'normal', brakeMessages10m: 10, cooldownSec: 0, maxPerHour: 0, botRounds: 2, botInteraction: 'requested' },
       memory: DEFAULT_MEMORY_CONFIG,
@@ -61,8 +68,8 @@ const makeController = (rendered: ReturnType<typeof signal<RenderedContext>>) =>
       tools: { banSpammer: false, bash: { enabled: true, backgroundThresholdSec: 10, requireMaintainer: true, maintainerWindowSec: 600 }, work: { enabled: false, modelName: 'm', maxTurns: 30, timeoutMs: 1_800_000 } },
     },
     context: rendered,
-    compactionMeta: signal<CompactionSessionMeta | null>(null),
-    loadTurnResponses: async () => [],
+    compactionMeta: signal<CompactionSessionMeta | null>(overrides.compactionMeta ?? null),
+    loadTurnResponses: async () => overrides.turnResponses ?? [],
     persistCompaction: vi.fn(),
     setCompactCursor: () => rendered(),
     log: useLogger('compaction-controller-test'),
@@ -225,5 +232,76 @@ describe('createCompactionController', () => {
     expect(params.newCursorMs).toBe(2);
     expect(params.rcWindow).toHaveLength(1);
     controller.dispose();
+  });
+  describe('trigger anchored on reported usage', () => {
+    // 'x' * 2000 = 1000 est tokens of chat content, far below the trigger.
+    const smallChat = (): RenderedContext => [
+      { receivedAtMs: 1, content: [{ type: 'text', text: 'x'.repeat(2000) }] },
+      { receivedAtMs: 5, content: [{ type: 'text', text: 'x'.repeat(2000) }] },
+    ];
+    const step = (requestedAtMs: number, inputTokens: number, modelName = 'model', cursorMs = 0): TurnResponseV2 => ({
+      requestedAtMs,
+      entries: [{ kind: 'message', role: 'assistant', parts: [{ kind: 'text', text: 'ok' }], reasoning: undefined }],
+      shellToolsExposed: false,
+      inputTokens,
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      modelName,
+      requestInputTokens: inputTokens,
+      contextThroughMs: requestedAtMs,
+      compactionCursorMs: cursorMs,
+    });
+    const compaction = { maxContextEstTokens: 100_000, workingWindowEstTokens: 500 };
+
+    it('compacts when the provider-reported size passes the trigger the char estimate misses', async () => {
+      vi.useFakeTimers();
+      vi.mocked(runCompaction).mockResolvedValue(meta(2));
+      const controller = makeController(signal(smallChat()), { compaction, turnResponses: [step(3, 150_000)] });
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(runCompaction).toHaveBeenCalledTimes(1);
+      controller.dispose();
+    });
+
+    it('keeps the char estimate when the step was answered by another model', async () => {
+      vi.useFakeTimers();
+      const controller = makeController(signal(smallChat()), {
+        compaction,
+        turnResponses: [step(3, 150_000, 'other-model')],
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(runCompaction).not.toHaveBeenCalled();
+      controller.dispose();
+    });
+
+    it('does not anchor on a step rendered before the latest compaction', async () => {
+      vi.useFakeTimers();
+      const controller = makeController(signal(smallChat()), {
+        compaction,
+        // Cursor 0: rendered before the compaction that moved it to 1.
+        turnResponses: [step(3, 150_000, 'model', 0)],
+        compactionMeta: meta(1),
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(runCompaction).not.toHaveBeenCalled();
+      controller.dispose();
+    });
+
+    it('does not compact when less than a working window could be removed', async () => {
+      vi.useFakeTimers();
+      // ~2000 est tokens of chat, working window 1500: compacting would free
+      // at most ~500, so the next few messages would trigger it again.
+      const controller = makeController(signal(smallChat()), {
+        compaction: { maxContextEstTokens: 100_000, workingWindowEstTokens: 1_500 },
+        turnResponses: [step(3, 150_000)],
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(runCompaction).not.toHaveBeenCalled();
+      controller.dispose();
+    });
   });
 });

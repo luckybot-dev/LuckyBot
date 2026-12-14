@@ -78,6 +78,9 @@ const buildTRs = (): TurnResponseV2[] => [{
   outputTokens: 50,
   cacheReadTokens: 0,
   cacheWriteTokens: 0,
+  requestInputTokens: 0,
+  contextThroughMs: 0,
+  compactionCursorMs: 0,
   entries: [
     {
       kind: 'message',

@@ -387,6 +387,9 @@ const workTurn = (requestedAtMs: number, requiresFollowUp: boolean, name = 'bash
   outputTokens: 1,
   cacheReadTokens: 0,
   cacheWriteTokens: 0,
+  requestInputTokens: 0,
+  contextThroughMs: 0,
+  compactionCursorMs: 0,
   entries: [
     ...toolCallEntries(`call-${requestedAtMs}`, name),
     { kind: 'toolResult', callId: `call-${requestedAtMs}`, payload: '{}', requiresFollowUp },
@@ -584,7 +587,7 @@ describe('Runner persistence and force-tool characterization', () => {
         requiresFollowUp: false,
       },
     ]);
-    expect(onStepComplete.mock.calls[0]![1]).toEqual(makeUsage(11, 22, 33, 44));
+    expect(onStepComplete.mock.calls[0]![1]).toEqual({ ...makeUsage(11, 22, 33, 44), requestInputTokens: 10 });
     expect(checkInterrupt).not.toHaveBeenCalled();
   });
 

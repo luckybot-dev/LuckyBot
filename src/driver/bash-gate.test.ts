@@ -44,6 +44,9 @@ const actionTr = (requestedAtMs: number, name: string): TurnResponseV2 => ({
   outputTokens: 0,
   cacheReadTokens: 0,
   cacheWriteTokens: 0,
+  requestInputTokens: 0,
+  contextThroughMs: 0,
+  compactionCursorMs: 0,
   entries: [
     { kind: 'message', role: 'assistant', parts: [{ kind: 'toolCall', callId: `c${requestedAtMs}`, name, args: '{}' }], reasoning: undefined },
     { kind: 'toolResult', callId: `c${requestedAtMs}`, payload: JSON.stringify({ ok: true }), requiresFollowUp: false },
@@ -58,6 +61,9 @@ const chainTr = (requestedAtMs: number, shellToolsExposed: boolean): TurnRespons
   outputTokens: 0,
   cacheReadTokens: 0,
   cacheWriteTokens: 0,
+  requestInputTokens: 0,
+  contextThroughMs: 0,
+  compactionCursorMs: 0,
   entries: [
     { kind: 'message', role: 'assistant', parts: [{ kind: 'toolCall', callId: `c${requestedAtMs}`, name: 'bash', args: '{}' }], reasoning: undefined },
     { kind: 'toolResult', callId: `c${requestedAtMs}`, payload: JSON.stringify({ exit_code: 0 }), requiresFollowUp: true },

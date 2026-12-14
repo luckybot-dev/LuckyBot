@@ -211,7 +211,12 @@ chats:
       maxDelayMs: 30000
 
     compaction:
+      # Compact when the next primary request passes this many tokens: the
+      # last primary step's provider-reported tokens (system prompt, tools,
+      # summary, images included) plus an estimate of what arrived since.
+      # Larger requests are slower; size it to the primary model's latency.
       maxContextEstTokens: 200000
+      # Chat content kept verbatim after a compaction (character estimate).
       workingWindowEstTokens: 8000
       # Optional dedicated summarization endpoint. A ~200K-token compaction
       # took about 2 minutes live, so give its model entry timeoutSec >= 300

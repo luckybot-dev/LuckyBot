@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { composeContext, composeProbeContext, findWorkingWindowCursor, lastActedAtMs, reasoningKeepFrom, selectProbeWindowStart } from './context';
+import {
+  composeContext,
+  composeProbeContext,
+  estimateAnchoredContextTokens,
+  findWorkingWindowCursor,
+  lastActedAtMs,
+  reasoningKeepFrom,
+  selectProbeWindowStart,
+} from './context';
 import type { TurnResponseV2 } from './types';
 import type { RenderedContext } from '../rendering/types';
 import type { ConversationEntry, InputPart, OutputMessage, ToolResult } from '../unified-api/types';
@@ -21,6 +29,9 @@ const tr = (ts: number, entries: ConversationEntry[], modelName = CURRENT_MODEL)
   cacheReadTokens: 0,
   cacheWriteTokens: 0,
   modelName,
+  requestInputTokens: 0,
+  contextThroughMs: 0,
+  compactionCursorMs: 0,
 });
 
 const assistantText = (text: string): ConversationEntry => ({
@@ -656,5 +667,68 @@ describe('composeContext — summary protection', () => {
     expect(text).toContain(`SUMMARY-${'S'.repeat(90)}`);
     expect(text).toContain(newMarker);
     expect(text).not.toContain(oldMarker);
+  });
+});
+
+describe('estimateAnchoredContextTokens', () => {
+  const OPTS = { compactionCursorMs: 0, reasoningReplayTurns: 3 };
+  const anchored = (
+    t: TurnResponseV2,
+    fields: Partial<Pick<TurnResponseV2, 'requestInputTokens' | 'contextThroughMs' | 'compactionCursorMs' | 'inputTokens' | 'outputTokens'>>,
+  ): TurnResponseV2 => ({ ...t, ...fields });
+
+  it('returns null without a step that recorded its prompt size', () => {
+    expect(estimateAnchoredContextTokens([textSeg(1, 'hi')], [], CURRENT_MODEL, OPTS)).toBeNull();
+    // Pre-migration rows carry usage but no prompt size.
+    const legacy = anchored(tr(5, [assistantText('a')]), { inputTokens: 90_000 });
+    expect(estimateAnchoredContextTokens([], [legacy], CURRENT_MODEL, OPTS)).toBeNull();
+  });
+
+  it('adds what the anchor did not send to its own prompt size', () => {
+    const rc: RenderedContext = [
+      textSeg(1, 'x'.repeat(10_000)), // in the snapshot: not re-counted
+      textSeg(8, 'p'.repeat(200)), // after the snapshot, before the step was sent: 100
+      textSeg(20, 'y'.repeat(200)), // after the step: 100
+      { ...textSeg(21, 'z'.repeat(200)), isSelfSent: true }, // carried by turn responses
+    ];
+    const step = anchored(tr(10, [assistantToolCall('c1'), toolResult('c1', 'r'.repeat(40))]), {
+      // Forced-choice retries add up in inputTokens; the prompt was 50K.
+      inputTokens: 150_000,
+      requestInputTokens: 50_000,
+      // Hidden reasoning in the reported output is never replayed.
+      outputTokens: 12_000,
+      contextThroughMs: 5,
+    });
+    const result = estimateAnchoredContextTokens(rc, [step], CURRENT_MODEL, OPTS);
+    // The anchor's entries as replayed: tool call 'read{}' (3) + result (20).
+    expect(result).toEqual({ tokens: 50_223, usageTokens: 50_000, trailingTokens: 223, anchorRequestedAtMs: 10 });
+  });
+
+  it('skips a newer step from another model and counts it as trailing', () => {
+    const older = anchored(tr(10, [assistantText('a')]), { requestInputTokens: 40_000, contextThroughMs: 10 });
+    const fallback = anchored(tr(30, [assistantText('b'.repeat(100))], 'other-model'), { requestInputTokens: 90_000 });
+    const result = estimateAnchoredContextTokens([], [older, fallback], CURRENT_MODEL, OPTS);
+    expect(result?.anchorRequestedAtMs).toBe(10);
+    expect(result?.tokens).toBe(40_000 + 1 + 50);
+  });
+
+  it('only anchors on a step rendered from the current compaction cursor', () => {
+    // Rendered before a compaction, even if sent after it finished.
+    const stale = anchored(tr(10, [assistantText('a')]), { requestInputTokens: 300_000, compactionCursorMs: 0 });
+    expect(estimateAnchoredContextTokens([], [stale], CURRENT_MODEL, { ...OPTS, compactionCursorMs: 7 })).toBeNull();
+    const fresh = anchored(tr(12, [assistantText('b')]), { requestInputTokens: 30_000, compactionCursorMs: 7 });
+    expect(estimateAnchoredContextTokens([], [stale, fresh], CURRENT_MODEL, { ...OPTS, compactionCursorMs: 7 })?.usageTokens)
+      .toBe(30_000);
+  });
+
+  it('counts later tool results as the next request trims them', () => {
+    const step = anchored(tr(10, [assistantText('a')]), { requestInputTokens: 10_000, contextThroughMs: 10 });
+    // Six 40K-char results: composeContext keeps the newest five whole and
+    // trims the oldest to ~400 chars.
+    const later = Array.from({ length: 6 }, (_, i) =>
+      tr(20 + i, [assistantToolCall(`c${i}`), toolResult(`c${i}`, 'w'.repeat(40_000))]));
+    const result = estimateAnchoredContextTokens([], [step, ...later], CURRENT_MODEL, OPTS)!;
+    expect(result.trailingTokens).toBeLessThan(6 * 20_000);
+    expect(result.trailingTokens).toBeGreaterThan(5 * 20_000);
   });
 });

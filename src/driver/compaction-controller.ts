@@ -2,7 +2,13 @@ import type { Logger } from '@guiiai/logg';
 import { computed, effect } from 'alien-signals';
 
 import { runCompaction, COMPACTION_INPUT_HEADROOM_TOKENS } from './compaction';
-import { composeContext, estimateTextTokens, findCompactionCapCursor, findWorkingWindowCursor } from './context';
+import {
+  composeContext,
+  estimateAnchoredContextTokens,
+  estimateTextTokens,
+  findCompactionCapCursor,
+  findWorkingWindowCursor,
+} from './context';
 import type { CompactionSessionMeta, ResolvedChatConfig, TurnResponseV2 } from './types';
 import type { RenderedContext } from '../rendering/types';
 
@@ -44,6 +50,7 @@ export const createCompactionController = (deps: {
   let lastCheckedContext: RenderedContext | null = null;
   let consecutiveFailures = 0;
   let retryAfterMs = 0;
+  let overheadWarned = false;
 
   const clearRetryTimer = (): void => {
     if (retryTimer) {
@@ -93,7 +100,34 @@ export const createCompactionController = (deps: {
             undefined,
             reasoningReplayTurns,
           );
-          if (!composed || composed.rawEstimatedTokens <= deps.chatConfig.compaction.maxContextEstTokens) return;
+          if (!composed) return;
+          const anchored = estimateAnchoredContextTokens(deps.context(), turnResponses, primaryModelName, {
+            compactionCursorMs: oldCursorMs,
+            reasoningReplayTurns,
+          });
+          const contextTokens = anchored?.tokens ?? composed.rawEstimatedTokens;
+          if (contextTokens <= deps.chatConfig.compaction.maxContextEstTokens) {
+            overheadWarned = false;
+            return;
+          }
+          // The anchored size includes the system prompt, tools, late-binding
+          // prompt and summary, which a compaction cannot shrink. Compact only
+          // when it can remove at least a working window's worth of chat;
+          // otherwise a trigger close to that fixed part would compact again
+          // every few messages.
+          if (composed.rawEstimatedTokens <= 2 * deps.chatConfig.compaction.workingWindowEstTokens) {
+            if (!overheadWarned) {
+              overheadWarned = true;
+              deps.log.withFields({
+                chatId: deps.chatId,
+                contextTokens,
+                usageTokens: anchored?.usageTokens,
+                rawEstimatedTokens: composed.rawEstimatedTokens,
+                triggerAt: deps.chatConfig.compaction.maxContextEstTokens,
+              }).warn('Primary request exceeds the compaction trigger with little chat left to compact; raise maxContextEstTokens');
+            }
+            return;
+          }
 
           const plannedCursorMs = findWorkingWindowCursor(
             deps.context(),
@@ -155,6 +189,9 @@ export const createCompactionController = (deps: {
             chatId: deps.chatId,
             oldCursorMs,
             newCursorMs,
+            contextTokens,
+            usageTokens: anchored?.usageTokens,
+            trailingTokens: anchored?.trailingTokens,
             rawEstimatedTokens: composed.rawEstimatedTokens,
             triggerAt: deps.chatConfig.compaction.maxContextEstTokens,
             retainBudget: deps.chatConfig.compaction.workingWindowEstTokens,

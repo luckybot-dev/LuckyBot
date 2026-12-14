@@ -21,15 +21,23 @@ export const countParticipationCalls = (entries: ConversationEntry[]): number =>
 export const countWorkToolCalls = (entries: ConversationEntry[]): number =>
   extractToolCalls(entries).filter(call => !PARTICIPATION_TOOL_NAMES.has(call.name)).length;
 
+// Usage of one primary step. The billing fields add up every attempt of the
+// step (forced tool-choice retries resend the same prompt); `requestInputTokens`
+// is the input of the attempt whose response was kept, i.e. the size of the
+// prompt itself, which anchors the compaction trigger.
+export interface StepUsage extends LlmCallUsage {
+  requestInputTokens: number;
+}
+
 export interface ModelStepResult {
   modelEntries: ConversationEntry[];
-  usage: LlmCallUsage;
+  usage: StepUsage;
   requestedAtMs: number;
 }
 
 export interface ExecutedStepResult {
   stepEntries: ConversationEntry[];
-  usage: LlmCallUsage;
+  usage: StepUsage;
   requestedAtMs: number;
   hasToolCalls: boolean;
 }
@@ -64,7 +72,7 @@ export interface TurnLoopParams {
   deadlineAtMs: number;
   onStepComplete: (
     stepEntries: ConversationEntry[],
-    usage: LlmCallUsage,
+    usage: StepUsage,
     requestedAtMs: number,
   ) => void | Promise<void>;
   checkInterrupt: () => boolean;

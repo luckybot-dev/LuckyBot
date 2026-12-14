@@ -27,7 +27,10 @@ const fixture = () => {
     model_name TEXT NOT NULL DEFAULT '',
     cache_read_tokens INTEGER NOT NULL DEFAULT 0,
     cache_write_tokens INTEGER NOT NULL DEFAULT 0,
-    shell_tools_exposed INTEGER NOT NULL DEFAULT 0
+    shell_tools_exposed INTEGER NOT NULL DEFAULT 0,
+    request_input_tokens INTEGER NOT NULL DEFAULT 0,
+    context_through_ms INTEGER NOT NULL DEFAULT 0,
+    compaction_cursor_ms INTEGER NOT NULL DEFAULT 0
   )`);
   sqlite.exec(`CREATE TABLE probe_responses_v2 (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

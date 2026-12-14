@@ -445,6 +445,75 @@ export const composeContext = (
   return { entries, estimatedTokens: trimmed.estimatedTokens + summaryTokens, rawEstimatedTokens };
 };
 
+export interface AnchoredContextEstimate {
+  tokens: number;
+  // Prompt tokens the provider reported for the anchor request.
+  usageTokens: number;
+  // Character-estimated tokens added by and since the anchor.
+  trailingTokens: number;
+  anchorRequestedAtMs: number;
+}
+
+/**
+ * Size of the next primary request, the way pi-ai's `estimateContextTokens`
+ * measures it: the newest primary step's provider-reported prompt size is
+ * exact for everything that request carried (system prompt, tools,
+ * late-binding prompt, summary, images) in the model's own tokenizer, so only
+ * what it did not carry is estimated by characters. The character rate was
+ * calibrated on DeepSeek and undercounts Gemini about 2.5x (2026-12-14: 259K
+ * chars → 310,657 tokens); anchoring confines that error to the small part
+ * added since.
+ *
+ * Added since the anchor: its own model output and tool results, later turn
+ * responses, and segments newer than the snapshot it sent
+ * (`contextThroughMs`; a wake-up renders once at its start, so a segment that
+ * arrived during the probe or the tool chain was not in it). Turn responses
+ * are counted as the request will carry them, after `composeContext`'s
+ * reasoning strip and tool-result trims, so hidden reasoning tokens in the
+ * anchor's reported output and payloads the next request trims do not count.
+ *
+ * Returns null when no step can anchor: one answered by another model
+ * (another tokenizer), one without a recorded prompt size (pre-migration
+ * rows), or one whose snapshot came from another compaction cursor, since it
+ * carried a different summary and history. Callers then fall back to the
+ * character estimate.
+ */
+export const estimateAnchoredContextTokens = (
+  rc: RenderedContext,
+  trs: TurnResponseV2[],
+  currentModelName: string,
+  options: { compactionCursorMs: number; reasoningReplayTurns: number },
+): AnchoredContextEstimate | null => {
+  let anchor: TurnResponseV2 | undefined;
+  for (let i = trs.length - 1; i >= 0; i--) {
+    const tr = trs[i]!;
+    if (tr.modelName === currentModelName && tr.requestInputTokens > 0
+      && tr.compactionCursorMs === options.compactionCursorMs) {
+      anchor = tr;
+      break;
+    }
+  }
+  if (anchor === undefined) return null;
+
+  const requestTRs = trimToolResults(
+    trimStaleNoToolCallTRs(
+      stripReplayReasoning(trs, currentModelName, options.reasoningReplayTurns),
+    ),
+  );
+  let trailingTokens = 0;
+  for (const tr of requestTRs)
+    if (tr.requestedAtMs >= anchor.requestedAtMs)
+      trailingTokens += tr.entries.reduce((a, e) => a + entryTokens(e), 0);
+  for (const seg of filterSelfSentSegments(rc))
+    if (seg.receivedAtMs > anchor.contextThroughMs) trailingTokens += renderedContentTokens(seg.content);
+  return {
+    tokens: anchor.requestInputTokens + trailingTokens,
+    usageTokens: anchor.requestInputTokens,
+    trailingTokens,
+    anchorRequestedAtMs: anchor.requestedAtMs,
+  };
+};
+
 /**
  * Probe sees an outside-judge view: chat history as XML, plus a compact
  * XML rendering of past tool calls (excluding `send_message`, which is

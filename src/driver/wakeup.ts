@@ -96,6 +96,9 @@ export const executeWakeup = async (params: {
   log: Logger;
 }): Promise<void> => {
   const budget = params.turnBudget ?? DEFAULT_TURN_BUDGET;
+  // Every step of this wake-up sends this snapshot, however late it starts;
+  // the compaction trigger counts segments after it as not yet sent.
+  const contextThroughMs = params.contextAtStart.reduce((latest, segment) => Math.max(latest, segment.receivedAtMs), 0);
   const turnResponses = await params.loadTurnResponses(params.chatId, params.cursorMs);
   const primaryContext = composeContext(
     params.contextAtStart,
@@ -344,13 +347,15 @@ export const executeWakeup = async (params: {
 
     const persistStep = async (
       entries: TurnResponseV2['entries'],
-      usage: Pick<TurnResponseV2, 'cacheReadTokens' | 'cacheWriteTokens' | 'inputTokens' | 'outputTokens'>,
+      usage: Pick<TurnResponseV2, 'cacheReadTokens' | 'cacheWriteTokens' | 'inputTokens' | 'outputTokens' | 'requestInputTokens'>,
       requestedAtMs: number,
     ): Promise<void> => {
       await params.persistTurnResponse(params.chatId, {
         requestedAtMs,
         entries,
         shellToolsExposed: bashGate.open,
+        contextThroughMs,
+        compactionCursorMs: params.cursorMs ?? 0,
         ...usage,
         modelName: params.chatConfig.primary.model.model,
       });

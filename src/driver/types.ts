@@ -13,6 +13,15 @@ export interface TurnResponseV2 {
   cacheReadTokens: number;
   cacheWriteTokens: number;
   modelName: string;
+  // Input tokens of the kept attempt only; `inputTokens` adds up forced
+  // tool-choice retries. 0 when unknown (pre-migration rows).
+  requestInputTokens: number;
+  // Newest receivedAtMs in the rendered snapshot this step's request carried.
+  // A wake-up renders once at its start, so segments after this were not sent.
+  contextThroughMs: number;
+  // Compaction cursor of that snapshot (0 before the first compaction). The
+  // request carried the summary and history of this cursor.
+  compactionCursorMs: number;
 }
 
 export interface ProbeResponseV2 {

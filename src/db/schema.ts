@@ -134,6 +134,15 @@ export const turnResponsesV2 = sqliteTable('turn_responses_v2', {
   // recomputing, so a probe-window race or compaction cannot flip it. Pre-
   // migration rows default to false (fail closed).
   shellToolsExposed: integer('shell_tools_exposed', { mode: 'boolean' }).notNull().default(false),
+  // What the request of this step was, for the compaction trigger to anchor
+  // on (`estimateAnchoredContextTokens`): the input tokens of the attempt
+  // that was kept (input_tokens adds up forced tool-choice retries), the
+  // newest received_at in the rendered snapshot the wake-up sent, and the
+  // compaction cursor that snapshot was rendered from. Pre-migration rows
+  // default to 0 and are never anchors.
+  requestInputTokens: integer('request_input_tokens').notNull().default(0),
+  contextThroughMs: integer('context_through_ms').notNull().default(0),
+  compactionCursorMs: integer('compaction_cursor_ms').notNull().default(0),
 }, table => [
   index('turn_responses_v2_chat_requested_idx').on(table.chatId, table.requestedAt),
 ]);

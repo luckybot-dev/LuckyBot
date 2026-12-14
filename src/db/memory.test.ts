@@ -58,7 +58,9 @@ describe('memory migration', () => {
     cpSync('drizzle', before, { recursive: true });
     const journalPath = join(before, 'meta', '_journal.json');
     const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as { entries: { tag: string }[] };
-    journal.entries = journal.entries.filter(entry => !entry.tag.startsWith('0035_'));
+    // Drop 0035 and everything after it: drizzle skips a migration older than
+    // the newest one already applied.
+    journal.entries = journal.entries.filter(entry => Number(entry.tag.slice(0, 4)) < 35);
     writeFileSync(journalPath, JSON.stringify(journal));
 
     const db = open();

@@ -158,7 +158,7 @@ No AbortController is used for chat interruption. Provider request timeouts rema
 
 Compaction is an independent per-chat controller parallel to reply scheduling.
 
-- High water mark: `maxContextEstTokens` over raw RC + TR content after the cursor.
+- High water mark: `maxContextEstTokens` over the size of the next primary request: the newest primary step's provider-reported tokens plus a character estimate of what arrived after it (the approach of pi-ai's `estimateContextTokens`). Without a usable step (another model, no usage, or sent before the latest compaction) it falls back to the character estimate of raw RC + TR content after the cursor.
 - Low water mark: `workingWindowEstTokens`, used to choose the new cursor.
 
 The selected old window is summarized into structured plain text. A new row is appended to `compactions`, then the compaction signal updates Pipeline's render cursor. Compaction is not a turn response and never deletes historical events or TR rows.

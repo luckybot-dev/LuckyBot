@@ -26,7 +26,10 @@ const fixture = () => {
     model_name TEXT NOT NULL DEFAULT '',
     cache_read_tokens INTEGER NOT NULL DEFAULT 0,
     cache_write_tokens INTEGER NOT NULL DEFAULT 0,
-    shell_tools_exposed INTEGER NOT NULL DEFAULT 0
+    shell_tools_exposed INTEGER NOT NULL DEFAULT 0,
+    request_input_tokens INTEGER NOT NULL DEFAULT 0,
+    context_through_ms INTEGER NOT NULL DEFAULT 0,
+    compaction_cursor_ms INTEGER NOT NULL DEFAULT 0
   )`);
   const db = drizzle(sqlite, { schema });
   const insert = sqlite.prepare(

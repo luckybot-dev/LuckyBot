@@ -359,6 +359,9 @@ export const persistTurnResponse = async (db: DB, chatId: string, tr: TurnRespon
     cacheWriteTokens: tr.cacheWriteTokens,
     modelName: tr.modelName,
     shellToolsExposed: tr.shellToolsExposed,
+    requestInputTokens: tr.requestInputTokens,
+    contextThroughMs: tr.contextThroughMs,
+    compactionCursorMs: tr.compactionCursorMs,
   }).run();
 };
 
@@ -375,6 +378,9 @@ const reconstructTurnResponseV2 = async (row: TurnResponseV2Row): Promise<TurnRe
     cacheWriteTokens: row.cacheWriteTokens,
     modelName: row.modelName,
     shellToolsExposed: row.shellToolsExposed,
+    requestInputTokens: row.requestInputTokens,
+    contextThroughMs: row.contextThroughMs,
+    compactionCursorMs: row.compactionCursorMs,
   };
 };
 

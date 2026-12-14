@@ -2,7 +2,7 @@ import type { Logger } from '@guiiai/logg';
 
 import type { CahciuaTool } from './tools';
 import { executeToolCall, extractToolCalls, toToolSchema } from './tools';
-import { PARTICIPATION_TOOL_NAMES, runTurnLoop, type ExecutedStepResult, type ModelStepOptions, type ModelStepResult } from './turn-loop';
+import { PARTICIPATION_TOOL_NAMES, runTurnLoop, type ExecutedStepResult, type ModelStepOptions, type ModelStepResult, type StepUsage } from './turn-loop';
 import type { TurnBudget, TurnBudgetUsage } from './types';
 import { callLlm, type ForceToolChoice, type LlmCallConfig, type LlmCallUsage } from '../llm/call';
 import type { ConversationEntry, ToolResult } from '../unified-api/types';
@@ -45,7 +45,7 @@ export interface StepLoopParams extends Omit<CallModelStepParams, 'entries' | 's
   deadlineAtMs: number;
   onStepComplete: (
     stepEntries: ConversationEntry[],
-    usage: LlmCallUsage,
+    usage: StepUsage,
     requestedAtMs: number,
   ) => void | Promise<void>;
   checkInterrupt: () => boolean;
@@ -168,7 +168,7 @@ export const createRunner = (config: RunnerConfig) => {
 
     return {
       modelEntries: result.entries,
-      usage,
+      usage: { ...usage, requestInputTokens: result.usage.inputTokens },
       requestedAtMs: stepRequestedAt,
     };
   };

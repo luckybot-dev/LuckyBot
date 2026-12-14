@@ -118,7 +118,8 @@ describe('runner step operations', () => {
           requiresFollowUp: false,
         },
       ],
-      makeUsage(11, 22, 33, 44),
+      // Billing adds up both attempts; the prompt size is the kept one's.
+      { ...makeUsage(11, 22, 33, 44), requestInputTokens: 10 },
       expect.any(Number),
     );
   });
@@ -144,7 +145,7 @@ describe('runner turn loop', () => {
     });
 
     expect(onStepComplete).toHaveBeenCalledOnce();
-    expect(onStepComplete).toHaveBeenCalledWith([], usage, expect.any(Number));
+    expect(onStepComplete).toHaveBeenCalledWith([], { ...usage, requestInputTokens: 5 }, expect.any(Number));
     expect(checkInterrupt).not.toHaveBeenCalled();
     expect(mockCallLlm).toHaveBeenCalledOnce();
   });
@@ -301,7 +302,7 @@ describe('required tool call (issue #37)', () => {
     expect(onStepComplete).toHaveBeenCalledOnce();
     expect(onStepComplete).toHaveBeenCalledWith(
       [...sent, { kind: 'toolResult', callId: 'send', payload: '{"ok":true}', requiresFollowUp: false }],
-      makeUsage(12, 14),
+      { ...makeUsage(12, 14), requestInputTokens: 7 },
       expect.any(Number),
     );
   });
