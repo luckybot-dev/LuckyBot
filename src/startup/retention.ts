@@ -20,6 +20,17 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * With `retention` unset both ages are 0 and nothing is deleted, so an existing
  * deployment behaves exactly as before until it opts in.
  */
+/**
+ * A turn response is deleted only when it is older than the configured age
+ * *and* before the compaction cursor, so the cutoff is the earlier of the
+ * two. The cursor is the hard floor: anything after it is still read by the
+ * next wake-up or compaction. Taking the later of the two (as before
+ * 2026-12-14) deleted every summarized turn response regardless of age and
+ * lost a month of live history.
+ */
+export const turnResponseCutoffMs = (nowMs: number, turnDays: number, cursorMs: number): number =>
+  Math.min(nowMs - turnDays * DAY_MS, cursorMs);
+
 export const pruneRetainedHistory = (
   db: DB,
   config: Config,
@@ -38,11 +49,9 @@ export const pruneRetainedHistory = (
   let totalProbe = 0;
 
   for (const chatId of chatIds) {
-    // The cursor is the hard floor: never delete a turn response the next
-    // wake-up or compaction could still read.
     const cursorMs = loadCompaction(db, chatId)?.newCursorMs ?? 0;
     const turnCutoff = turnDays > 0
-      ? Math.max(now - turnDays * DAY_MS, cursorMs)
+      ? turnResponseCutoffMs(now, turnDays, cursorMs)
       : undefined;
     const probeCutoff = probeDays > 0 ? now - probeDays * DAY_MS : undefined;
     if (turnCutoff == null && probeCutoff == null) continue;
