@@ -290,13 +290,41 @@ describe('createCompactionController', () => {
       controller.dispose();
     });
 
-    it('does not compact when less than a working window could be removed', async () => {
+    it('does not compact when the floor after the last compaction already passes the trigger', async () => {
       vi.useFakeTimers();
-      // ~2000 est tokens of chat, working window 1500: compacting would free
-      // at most ~500, so the next few messages would trigger it again.
+      // The only step since the cursor is the floor and is over the trigger,
+      // with ~2000 est tokens of chat against a 1500 working window:
+      // compacting could not bring the request back under the trigger.
       const controller = makeController(signal(smallChat()), {
         compaction: { maxContextEstTokens: 100_000, workingWindowEstTokens: 1_500 },
         turnResponses: [step(3, 150_000)],
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(runCompaction).not.toHaveBeenCalled();
+      controller.dispose();
+    });
+
+    it('compacts with little char-estimated chat when the floor shows room to shrink', async () => {
+      vi.useFakeTimers();
+      vi.mocked(runCompaction).mockResolvedValue(meta(2));
+      // Live 2026-12-14: the char estimate undercounts Gemini, so the chat
+      // looked small while the request had grown from 78,817 to 140,667.
+      const controller = makeController(signal(smallChat()), {
+        compaction: { maxContextEstTokens: 120_000, workingWindowEstTokens: 1_500 },
+        turnResponses: [step(2, 78_817), step(3, 140_667)],
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(runCompaction).toHaveBeenCalledTimes(1);
+      controller.dispose();
+    });
+
+    it('does not compact when the floor sits within a working window of the trigger', async () => {
+      vi.useFakeTimers();
+      const controller = makeController(signal(smallChat()), {
+        compaction: { maxContextEstTokens: 120_000, workingWindowEstTokens: 1_500 },
+        turnResponses: [step(2, 119_000), step(3, 125_000)],
       });
 
       await vi.advanceTimersByTimeAsync(0);

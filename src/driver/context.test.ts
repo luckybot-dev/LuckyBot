@@ -701,7 +701,7 @@ describe('estimateAnchoredContextTokens', () => {
     });
     const result = estimateAnchoredContextTokens(rc, [step], CURRENT_MODEL, OPTS);
     // The anchor's entries as replayed: tool call 'read{}' (3) + result (20).
-    expect(result).toEqual({ tokens: 50_223, usageTokens: 50_000, trailingTokens: 223, anchorRequestedAtMs: 10 });
+    expect(result).toEqual({ tokens: 50_223, usageTokens: 50_000, trailingTokens: 223, anchorRequestedAtMs: 10, floorTokens: 50_000 });
   });
 
   it('skips a newer step from another model and counts it as trailing', () => {
@@ -719,6 +719,16 @@ describe('estimateAnchoredContextTokens', () => {
     const fresh = anchored(tr(12, [assistantText('b')]), { requestInputTokens: 30_000, compactionCursorMs: 7 });
     expect(estimateAnchoredContextTokens([], [stale, fresh], CURRENT_MODEL, { ...OPTS, compactionCursorMs: 7 })?.usageTokens)
       .toBe(30_000);
+  });
+
+  it('reports the oldest measured step since the cursor as the floor', () => {
+    const stale = anchored(tr(5, [assistantText('a')]), { requestInputTokens: 300_000, compactionCursorMs: 0 });
+    const first = anchored(tr(10, [assistantText('b')]), { requestInputTokens: 78_817, compactionCursorMs: 7 });
+    const other = anchored(tr(15, [assistantText('c')], 'other-model'), { requestInputTokens: 50_000, compactionCursorMs: 7 });
+    const latest = anchored(tr(20, [assistantText('d')]), { requestInputTokens: 140_667, compactionCursorMs: 7 });
+    const result = estimateAnchoredContextTokens([], [stale, first, other, latest], CURRENT_MODEL, { ...OPTS, compactionCursorMs: 7 });
+    expect(result?.floorTokens).toBe(78_817);
+    expect(result?.usageTokens).toBe(140_667);
   });
 
   it('counts later tool results as the next request trims them', () => {

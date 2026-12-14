@@ -452,6 +452,10 @@ export interface AnchoredContextEstimate {
   // Character-estimated tokens added by and since the anchor.
   trailingTokens: number;
   anchorRequestedAtMs: number;
+  // Prompt size of the oldest step since the current compaction (same model):
+  // what a compaction leaves behind (system prompt, tools, summary, retained
+  // window), measured in the model's own tokens.
+  floorTokens: number;
 }
 
 /**
@@ -484,15 +488,9 @@ export const estimateAnchoredContextTokens = (
   currentModelName: string,
   options: { compactionCursorMs: number; reasoningReplayTurns: number },
 ): AnchoredContextEstimate | null => {
-  let anchor: TurnResponseV2 | undefined;
-  for (let i = trs.length - 1; i >= 0; i--) {
-    const tr = trs[i]!;
-    if (tr.modelName === currentModelName && tr.requestInputTokens > 0
-      && tr.compactionCursorMs === options.compactionCursorMs) {
-      anchor = tr;
-      break;
-    }
-  }
+  const measured = trs.filter(tr => tr.modelName === currentModelName && tr.requestInputTokens > 0
+    && tr.compactionCursorMs === options.compactionCursorMs);
+  const anchor = measured.at(-1);
   if (anchor === undefined) return null;
 
   const requestTRs = trimToolResults(
@@ -511,6 +509,7 @@ export const estimateAnchoredContextTokens = (
     usageTokens: anchor.requestInputTokens,
     trailingTokens,
     anchorRequestedAtMs: anchor.requestedAtMs,
+    floorTokens: measured[0]!.requestInputTokens,
   };
 };
 

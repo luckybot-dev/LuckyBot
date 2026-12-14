@@ -111,17 +111,27 @@ export const createCompactionController = (deps: {
             return;
           }
           // The anchored size includes the system prompt, tools, late-binding
-          // prompt and summary, which a compaction cannot shrink. Compact only
-          // when it can remove at least a working window's worth of chat;
-          // otherwise a trigger close to that fixed part would compact again
-          // every few messages.
-          if (composed.rawEstimatedTokens <= 2 * deps.chatConfig.compaction.workingWindowEstTokens) {
+          // prompt and summary, which a compaction cannot shrink. Skip only
+          // when compacting would not help: the first request after the last
+          // compaction (the floor it left behind) came within a working window
+          // of the trigger and little chat remains, else this would compact
+          // every few messages. Both sides of the floor test are provider tokens; the
+          // character estimate undercounts Gemini ~2.5x, so comparing it with
+          // the trigger skipped compactions that would have helped
+          // (2026-12-14: floor 78,817, request 140,667, raw estimate 41,822).
+          // Without an anchor the trigger itself is the character estimate.
+          const littleChat = composed.rawEstimatedTokens <= 2 * deps.chatConfig.compaction.workingWindowEstTokens;
+          const cannotShrink = anchored === null
+            || anchored.floorTokens > deps.chatConfig.compaction.maxContextEstTokens
+              - deps.chatConfig.compaction.workingWindowEstTokens;
+          if (littleChat && cannotShrink) {
             if (!overheadWarned) {
               overheadWarned = true;
               deps.log.withFields({
                 chatId: deps.chatId,
                 contextTokens,
                 usageTokens: anchored?.usageTokens,
+                floorTokens: anchored?.floorTokens,
                 rawEstimatedTokens: composed.rawEstimatedTokens,
                 triggerAt: deps.chatConfig.compaction.maxContextEstTokens,
               }).warn('Primary request exceeds the compaction trigger with little chat left to compact; raise maxContextEstTokens');
