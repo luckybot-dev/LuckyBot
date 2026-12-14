@@ -5,6 +5,8 @@ export interface EventSink {
   persist(event: PipelineEvent): void;
   publish(event: PipelineEvent, options?: {
     hydrateAltText?: boolean;
+    // false: publish without waking Driver. The bot's own messages always
+    // reach Driver's context; they cannot wake it.
     notifyDriver?: boolean;
   }): RenderedContext | undefined;
   accept(event: PipelineEvent, options?: {
@@ -38,7 +40,15 @@ export const createEventSink = (deps: {
       context = deps.pushPipelineEvent(event.chatId, event);
       published.set(event, context);
     }
-    if (options.notifyDriver !== false && !notified.has(event)) {
+    // The bot's own sends never wake Driver (the scheduler only wakes on
+    // input from others), but Driver's context must hold them at once: Feishu
+    // never echoes a bot's own message, so with `notifyDriver: false` the send
+    // stayed out of Driver's context until the next external event. A wake-up
+    // started in between ran without it, took the start of the previous turn
+    // as the bot's last action, and on 2026-12-14 sent the same reply three
+    // times after another bot quoted the address it had just answered.
+    const ownSend = event.type === 'message' && event.isSelfSent === true;
+    if ((options.notifyDriver !== false || ownSend) && !notified.has(event)) {
       deps.handleDriverEvent(event.chatId, context);
       notified.add(event);
     }

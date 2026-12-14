@@ -70,6 +70,21 @@ describe('createEventSink', () => {
     expect(handleDriverEvent).not.toHaveBeenCalled();
   });
 
+  it('hands the bot\'s own sends to Driver even without notification', () => {
+    const handleDriverEvent = vi.fn();
+    const rendered: RenderedContext = [{ receivedAtMs: 1, isMyself: true, content: [{ type: 'text', text: 'x' }] }];
+    const sink = createEventSink({
+      configuredChatIds: new Set(['configured']),
+      persistEvent: vi.fn(),
+      hydrateAltText: vi.fn(),
+      pushPipelineEvent: () => rendered,
+      handleDriverEvent,
+    });
+
+    sink.accept({ ...event('configured'), isSelfSent: true }, { notifyDriver: false });
+    expect(handleDriverEvent).toHaveBeenCalledWith('configured', rendered);
+  });
+
   it('retries Driver notification without repeating persistence or Pipeline publication', () => {
     const persistEvent = vi.fn();
     const hydrateAltText = vi.fn();

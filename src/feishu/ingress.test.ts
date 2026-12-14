@@ -7,6 +7,7 @@ import { createFeishuUserNames } from './user-names';
 import { createDatabase, runMigrations } from '../db/client';
 import type { DB } from '../db/client';
 import { canonicalMessageExists, hasEventDedupKey, loadEvents, persistDedupedEvent } from '../db/persistence';
+import { latestExternalEventMs } from '../driver/context';
 import { createEventSink } from '../event-sink';
 import { createPipeline } from '../pipeline';
 import type { PipelineEvent } from '../projection/reduce';
@@ -230,7 +231,7 @@ describe('Feishu send and synthetic self-events', () => {
     return { ...f, platform };
   };
 
-  it('persists an isSelfSent event with the server message id without waking the Driver', async () => {
+  it('persists an isSelfSent event with the server message id and hands Driver a context it cannot wake on', async () => {
     const sendPost = vi.fn(async () => ({ messageId: 'om_sent', createTimeMs: 1760000010000 }));
     const f = sendFixture(sendPost);
     await f.ingress.handleMessageReceive(receiveEvent());
@@ -252,7 +253,12 @@ describe('Feishu send and synthetic self-events', () => {
       replyToMessageId: 'om_1',
       timestampSec: 1760000010,
     });
-    expect(f.driverEvents).toHaveLength(driverWakeups);
+    // Driver gets the send at once, as its own message: the scheduler only
+    // wakes on others' input, so this refreshes context without a wake-up.
+    expect(f.driverEvents).toHaveLength(driverWakeups + 1);
+    const latest = f.driverEvents.at(-1)!.context;
+    expect(latest.at(-1)).toMatchObject({ isMyself: true });
+    expect(latestExternalEventMs(latest, f.driverEvents.at(-2)!.context.at(-1)!.receivedAtMs)).toBeNull();
     expect(f.pipeline.getIC(CHAT)!.nodes.at(-1)).toMatchObject({ messageId: 'om_sent', isSelfSent: true });
     expect(f.platform.messageExists(CHAT, 'om_sent')).toBe(true);
     expect(f.platform.messageExists(CHAT, 'om_missing')).toBe(false);

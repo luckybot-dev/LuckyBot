@@ -179,7 +179,7 @@ After a confirmed ban, the tool result supplies an exact announcement with a `tg
 
 ### Synthetic Self-Events
 
-Every successful bot send creates a canonical `isSelfSent=true` event carrying the final server message id, persists it, and publishes it to Pipeline without waking Driver. Userbot echo deduplication matches on that message id and replaces the synthetic payload with authoritative Telegram content while preserving `isSelfSent` and the original local ordering timestamp. This closes the probe race without making final context arrival-order dependent.
+Every successful bot send creates a canonical `isSelfSent=true` event carrying the final server message id, persists it, and publishes it to Pipeline without waking Driver; Driver's context still receives it at once (`src/event-sink.ts` hands every own send to Driver whatever `notifyDriver` says, and the scheduler never wakes on the bot's own messages). Feishu never echoes a bot's own message, so before this a wake-up started between the send and the next external event ran without it and could answer the same address twice. Userbot echo deduplication matches on that message id and replaces the synthetic payload with authoritative Telegram content while preserving `isSelfSent` and the original local ordering timestamp. This closes the probe race without making final context arrival-order dependent.
 
 ### Telegram Markdown
 
