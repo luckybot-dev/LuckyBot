@@ -29,12 +29,12 @@ import { Format, initLogger, LogLevel, useLogger } from '@guiiai/logg';
 import * as tdl from 'tdl';
 import type * as Td from 'tdlib-types';
 
-import { loadConfig } from '../src/config/config';
+import { adaptMessage, adaptServiceEvent, isServiceMessage } from '../plugins/src/adapters/telegram/adaptation';
+import { resolveTdjson } from '../plugins/src/adapters/telegram/tdjson';
+import { resolveUserbotDataDir } from '../plugins/src/adapters/telegram/tdlib-paths';
+import { createUserbotClient } from '../plugins/src/adapters/telegram/userbot';
+import { loadConfig, requireTelegramConfig } from '../src/config/config';
 import { createDatabase, persistEvent, persistMessage, runMigrations } from '../src/db';
-import { adaptMessage, adaptServiceEvent, isServiceMessage } from '../src/telegram/adaptation';
-import { resolveTdjson } from '../src/telegram/tdjson';
-import { resolveUserbotDataDir } from '../src/telegram/tdlib-paths';
-import { createUserbotClient } from '../src/telegram/userbot';
 
 initLogger(LogLevel.Log, Format.Pretty);
 const logger = useLogger('backfill-history');
@@ -63,13 +63,14 @@ const maxMessages = Number(flag('--max-messages') ?? 5000);
 const config = loadConfig();
 tdl.configure({ tdjson: resolveTdjson() });
 
-const dataDir = resolveUserbotDataDir(config);
+const telegram = requireTelegramConfig(config);
+const dataDir = resolveUserbotDataDir(telegram);
 mkdirSync(`${dataDir}/db`, { recursive: true });
 mkdirSync(`${dataDir}/files`, { recursive: true });
 
 const userbot = createUserbotClient({
-  apiId: config.telegram.apiId,
-  apiHash: config.telegram.apiHash,
+  apiId: telegram.apiId,
+  apiHash: telegram.apiHash,
   databaseDirectory: `${dataDir}/db`,
   filesDirectory: `${dataDir}/files`,
 }, logger);

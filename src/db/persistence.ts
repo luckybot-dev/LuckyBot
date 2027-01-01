@@ -3,6 +3,7 @@ import { and, desc, eq, gte, inArray, or, sql } from 'drizzle-orm';
 import type { DB } from './client';
 import { codec } from './codec';
 import { backgroundTasks, compactions, events, imageAltTexts, messages, probeResponsesV2, turnResponsesV2, users } from './schema';
+import type { IngressTelegramMessageDelete, TelegramMessage, TelegramMessageEdit, TelegramUser, Attachment } from '../../plugins/src/sdk/telegram';
 import { contentToPlainText } from '../adaptation';
 import type {
   CanonicalAttachment,
@@ -15,9 +16,6 @@ import type { CompactionSessionMeta, ProbeResponseV2, TurnResponseV2 } from '../
 import type { ImageAltTextRecord } from '../media/image-to-text';
 import type { PipelineEvent } from '../projection/reduce';
 import type { RuntimeEvent, RuntimeEventData } from '../runtime-event';
-import type { IngressTelegramMessageDelete } from '../telegram/ingress-meta';
-import type { TelegramMessage, TelegramMessageEdit, TelegramUser } from '../telegram/message';
-import type { Attachment } from '../telegram/message/types';
 import type { ConversationEntry } from '../unified-api/types';
 
 export const upsertUser = (db: DB, user: TelegramUser) => {

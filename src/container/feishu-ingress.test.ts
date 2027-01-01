@@ -1,9 +1,7 @@
 import { Format, initLogger, LogLevel, useLogger } from '@guiiai/logg';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createFeishuDriverPlatform } from './driver-platform';
-import { createFeishuIngress } from './ingress';
-import { createFeishuUserNames } from './user-names';
+import { createFeishuDriverPlatform, createFeishuIngress, createFeishuUserNames, FeishuApiError } from '../../plugins/src/adapters/feishu';
 import { createDatabase, runMigrations } from '../db/client';
 import type { DB } from '../db/client';
 import { canonicalMessageExists, hasEventDedupKey, loadEvents, persistDedupedEvent } from '../db/persistence';
@@ -298,7 +296,6 @@ describe('Feishu send and synthetic self-events', () => {
   });
 
   it('reuses the uuid across bounded retries of one send and uses a new one for the next message', async () => {
-    const { FeishuApiError } = await import('./api');
     const sendPost = vi.fn()
       .mockRejectedValueOnce(new FeishuApiError('message.create', { httpStatus: 503 }))
       .mockRejectedValueOnce(new FeishuApiError('message.create', {}))
@@ -311,7 +308,6 @@ describe('Feishu send and synthetic self-events', () => {
   });
 
   it('stops after the retry budget and does not retry non-retryable errors', async () => {
-    const { FeishuApiError } = await import('./api');
     const rateLimited = vi.fn(async () => {
       throw new FeishuApiError('message.create', { code: 99991400, msg: 'rate limited' });
     });
@@ -335,6 +331,6 @@ describe('Feishu send and synthetic self-events', () => {
     await expect(f.platform.sendMessage(CHAT, '字'.repeat(20_000))).rejects.toThrow('too long');
     expect(sendPost).not.toHaveBeenCalled();
     expect(f.platform.loadMessageAttachments).toBeUndefined();
-    expect(f.platform.banSpammer).toBeUndefined();
+    expect(f.platform).not.toHaveProperty('banSpammer');
   });
 });

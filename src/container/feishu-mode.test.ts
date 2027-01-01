@@ -35,7 +35,7 @@ const sdk = vi.hoisted(() => {
   };
   return { state, fake, createFeishuSdk: vi.fn((_credentials: unknown, _logger: unknown) => fake) };
 });
-vi.mock('../feishu/sdk', () => ({ createFeishuSdk: sdk.createFeishuSdk }));
+vi.mock('../../plugins/src/adapters/feishu/sdk', () => ({ createFeishuSdk: sdk.createFeishuSdk }));
 
 const CHAT = 'oc_synthetic_group';
 const directory = mkdtempSync(join(tmpdir(), 'feishu-mode-'));
@@ -109,9 +109,9 @@ describe('Feishu platform wiring', () => {
       expect(isMaintainer('ou_synthetic_alice')).toBe(true);
       expect(isMaintainer('ou_synthetic_stranger')).toBe(false);
       // Ingress and the driver platform share one participant cache.
-      const userNames = container.get(TOKENS.FEISHU_USER_NAMES);
-      expect(userNames.isKnown(CHAT, 'ou_synthetic_alice')).toBe(true);
-      expect(userNames.isKnown(CHAT, 'ou_synthetic_stranger')).toBe(false);
+      const driver = container.get(TOKENS.DRIVER_PLATFORM);
+      await expect(driver.sendMessage(CHAT, '<at user_id="ou_synthetic_stranger">Visitor</at>')).rejects.toThrow('Unknown participant');
+      await expect(driver.sendMessage(CHAT, '<at user_id="ou_synthetic_alice">Alice</at>')).resolves.toEqual({ messageId: 'om_sent' });
 
       await sdk.state.handlers!.onMessageReceive({
         sender: { sender_id: { open_id: 'ou_synthetic_alice' }, sender_type: 'user' },

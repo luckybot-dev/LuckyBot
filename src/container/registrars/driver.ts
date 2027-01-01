@@ -4,40 +4,21 @@ import { shellTaskFactory } from '../../background-task/shell';
 import { resolveChatConfig, resolveModel } from '../../config/config';
 import {
   loadCompaction,
-  loadEvents,
   loadEventsByMessageIds,
-  loadEventsWithId,
-  loadImageAltTextByHash,
   loadLastProbeTime,
   loadLastTurnResponse,
-  loadLatestMessageContent,
-  loadMessageAttachments,
   loadMessageIds,
   loadTurnResponses,
-  messageExists,
   persistCompaction,
   persistEvent,
-  persistMessage,
-  persistMessageDelete,
-  persistMessageEdit,
   persistProbeResponse,
   persistTurnResponse,
-  updateEventAttachments,
 } from '../../db';
-import { findModerationSender, loadModerationMessageIds } from '../../db/moderation';
 import { createDriver } from '../../driver';
 import { createDriverInputBus } from '../../driver/input-bus';
 import { renderOldMessagesXml } from '../../driver/read-old-messages';
 import { createEventSink } from '../../event-sink';
 import { createMessageIdResolver, messageAlias } from '../../rendering';
-import {
-  createTelegramDriverHooks,
-  createTelegramDriverPlatform,
-  createTelegramLiveHandlers,
-  createTelegramPostStartupTasks,
-} from '../../telegram';
-import { createModerationService } from '../../telegram/moderation';
-import { createModerationApi } from '../../telegram/moderation-api';
 import { createWorkSessions } from '../../work/session';
 import { createWorkTaskFactory } from '../../work/task';
 import type { Registrar } from '../registrar';
@@ -55,15 +36,6 @@ export const registerDriver = ({ get, register }: Registrar): void => {
       hydrateAltText: get(TOKENS.MEDIA_RUNTIME).hydrateAltText,
       pushPipelineEvent: (chatId, event) => pipeline.pushEvent(chatId, event),
       handleDriverEvent: get(TOKENS.DRIVER_INPUT_BUS).handleEvent,
-    });
-  });
-
-  register(TOKENS.TELEGRAM_DRIVER_HOOKS, () => {
-    return createTelegramDriverHooks({
-      manager: get(TOKENS.TELEGRAM_MANAGER),
-      runtime: get(TOKENS.RUNTIME_CONFIG),
-      botUserId: get(TOKENS.TELEGRAM_CLIENTS).bot.botUserId(),
-      eventSink: get(TOKENS.EVENT_SINK),
     });
   });
 
@@ -107,40 +79,6 @@ export const registerDriver = ({ get, register }: Registrar): void => {
     manager.registerFactory(get(TOKENS.PLUGIN_TOOL_TASKS).factory);
     manager.registerFactory(createWorkTaskFactory(get(TOKENS.WORK_SESSIONS)));
     return manager;
-  });
-
-  register(TOKENS.TELEGRAM_DRIVER_PLATFORM, () => {
-    const config = get(TOKENS.CONFIG);
-    const db = get(TOKENS.DB);
-    const bot = get(TOKENS.TELEGRAM_CLIENTS).bot;
-    const eventSink = get(TOKENS.EVENT_SINK);
-    const moderation = createModerationService({
-      api: createModerationApi(bot.raw(), bot.botUserId()),
-      findSender: (chatId, messageId) => findModerationSender(db, chatId, messageId),
-      loadMessageIds: (chatId, userId) => loadModerationMessageIds(db, chatId, userId),
-      botUserId: bot.botUserId(),
-      enabledChatIds: new Set(get(TOKENS.CHAT_IDS).filter(chatId => resolveChatConfig(config, chatId).tools.banSpammer)),
-      publishDeletions: (chatId, messageIds) => {
-        const receivedAtMs = Date.now();
-        const utcOffsetMin = -new Date(receivedAtMs).getTimezoneOffset();
-        persistMessageDelete(db, { chatId, messageIds, receivedAtMs, utcOffsetMin });
-        eventSink.accept({
-          type: 'delete',
-          chatId,
-          messageIds: messageIds.map(String),
-          receivedAtMs,
-          timestampSec: Math.floor(receivedAtMs / 1000),
-          utcOffsetMin,
-        }, { notifyDriver: false });
-      },
-      logger: get(TOKENS.LOGGER),
-    });
-    return createTelegramDriverPlatform({
-      hooks: get(TOKENS.TELEGRAM_DRIVER_HOOKS),
-      messageExists: (chatId, messageId) => messageExists(db, chatId, messageId),
-      loadMessageAttachments: (chatId, messageId) => loadMessageAttachments(db, chatId, messageId),
-      banSpammer: moderation.banSpammer,
-    });
   });
 
   register(TOKENS.DRIVER, () => {
@@ -203,42 +141,6 @@ export const registerDriver = ({ get, register }: Registrar): void => {
         getActiveTasks: sessionId => backgroundTasks.getActiveTasks(sessionId),
         readTaskOutput: (taskId, offset, limit) => backgroundTasks.readTaskOutput(taskId, offset, limit),
       },
-      logger: get(TOKENS.LOGGER),
-    });
-  });
-
-  register(TOKENS.TELEGRAM_LIVE_HANDLERS, () => {
-    const db = get(TOKENS.DB);
-    return createTelegramLiveHandlers({
-      manager: get(TOKENS.TELEGRAM_MANAGER),
-      eventSink: get(TOKENS.EVENT_SINK),
-      messageStore: {
-        loadLatestMessageContent: (chatId, messageId) => loadLatestMessageContent(db, chatId, messageId),
-        persistMessage: message => persistMessage(db, message),
-        persistMessageEdit: edit => persistMessageEdit(db, edit),
-        persistMessageDelete: deletion => persistMessageDelete(db, deletion),
-      },
-      handleTyping: get(TOKENS.DRIVER_INPUT_BUS).handleTyping,
-      logger: get(TOKENS.LOGGER),
-    });
-  });
-
-  register(TOKENS.TELEGRAM_POST_STARTUP_TASKS, () => {
-    const db = get(TOKENS.DB);
-    const pipeline = get(TOKENS.PIPELINE);
-    const media = get(TOKENS.MEDIA_RUNTIME);
-    return createTelegramPostStartupTasks({
-      manager: get(TOKENS.TELEGRAM_MANAGER),
-      animationResolvers: media.animationResolvers,
-      customEmojiResolvers: media.customEmojiResolvers,
-      animationMaxFrames: media.animationMaxFrames,
-      hasAltText: hash => loadImageAltTextByHash(db, hash) != null,
-      loadCompaction: chatId => loadCompaction(db, chatId),
-      loadEvents: (chatId, afterMs) => loadEvents(db, chatId, afterMs),
-      loadEventsWithId: (chatId, afterMs) => loadEventsWithId(db, chatId, afterMs),
-      updateEventAttachments: (eventId, attachments) => updateEventAttachments(db, eventId, attachments),
-      hydrateAltText: media.hydrateAltText,
-      replayChat: (chatId, events) => pipeline.replayChat(chatId, events),
       logger: get(TOKENS.LOGGER),
     });
   });

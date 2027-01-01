@@ -29,7 +29,7 @@ Data moves forward. Projection does not read Driver state. Driver does not write
 
 ## Adaptation
 
-Canonical types live in `src/adaptation/types.ts`. Telegram's mapper lives in `src/telegram/adaptation.ts`; this keeps platform decoding next to Telegram while preserving canonical ownership outside the platform module.
+Canonical types live in `plugins/src/sdk/canonical.ts`. Core re-exports them from `src/adaptation/types.ts`. The Telegram and Feishu mappers live in their respective directories under `plugins/src/adapters/`.
 
 Canonical IDs are strings. Every event carries:
 

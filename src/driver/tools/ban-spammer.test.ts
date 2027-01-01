@@ -1,11 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { createBanSpammerTool } from './ban-spammer';
-import { decideLinkPreviewOptions } from '../../telegram/link-preview';
-import { renderMarkdownToTelegramHTML } from '../../telegram/markdown';
-import type { BanSpammerResult } from '../../telegram/moderation-types';
+import type { BanSpammerResult } from '../../../plugins/src/sdk/adapter';
 
 const completed: BanSpammerResult = {
+  announcement: 'Public confirmation',
   status: 'completed', userId: '456', banned: true, deletedMessageIds: [1], unavailableMessageIds: [],
   notDeletableMessageIds: [], failedMessageIds: [],
 };
@@ -23,24 +22,20 @@ describe('ban_spammer tool', () => {
     ]) expect(tool.validate(input).valid).toBe(false);
   });
 
-  it('returns a fixed anonymous audit link and requires a follow-up send', async () => {
+  it('preserves the adapter announcement and requires a follow-up send', async () => {
     const ban = vi.fn(async () => completed);
     const result = await createBanSpammerTool(ban).execute({ message_id: '1', reason: 'Private spam content and attacker name' });
     const payload = JSON.parse(result.content as string);
     expect(ban).toHaveBeenCalledWith('1');
     expect(result.requiresFollowUp).toBe(true);
-    expect(payload.announcement).toBe('已踢出并永久封禁 [spam 账号](tg://user?id=456)，已清理记录中可删除的消息。');
+    expect(payload.announcement).toBe(completed.announcement);
     expect(result.content).not.toContain('Private spam content');
     expect(payload.next_action).toContain('exactly as provided');
     expect(payload.next_action).toContain('exactly one argument: text');
-    expect(renderMarkdownToTelegramHTML(payload.announcement)).toContain('<a href="tg://user?id=456">spam 账号</a>');
-    expect(decideLinkPreviewOptions('spam 账号', [{
-      _: 'textEntity', offset: 0, length: 7, type: { _: 'textEntityTypeTextUrl', url: 'tg://user?id=456' },
-    }])).toEqual({ _: 'linkPreviewOptions', is_disabled: true });
   });
 
   it('announces partial deletion truthfully after a successful ban', async () => {
-    const result = await createBanSpammerTool(async () => ({ ...completed, status: 'partial', notDeletableMessageIds: [2] }))
+    const result = await createBanSpammerTool(async () => ({ ...completed, status: 'partial', announcement: '部分消息需人工处理', notDeletableMessageIds: [2] }))
       .execute({ message_id: '1', reason: 'spam' });
     expect(JSON.parse(result.content as string).announcement).toContain('部分消息需人工处理');
   });

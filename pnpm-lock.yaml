@@ -31,9 +31,6 @@ importers:
       '@guiiai/logg':
         specifier: ^1.2.11
         version: 1.2.11
-      '@larksuiteoapi/node-sdk':
-        specifier: 1.76.0
-        version: 1.76.0
       '@velin-dev/core-vue':
         specifier: ^1.0.0-beta.6
         version: 1.0.0-beta.6(vue@3.5.33(typescript@5.9.3))
@@ -70,24 +67,12 @@ importers:
       lottie-frame:
         specifier: ^1.1.0
         version: 1.1.0(patch_hash=a5331038d607898e392a41c32a0d97f8a82daaed70f384a9646cf78f476171f1)
-      markdown-it:
-        specifier: ^14.1.1
-        version: 14.1.1
-      markdown-it-math-loose:
-        specifier: ^4.1.1
-        version: 4.1.1
-      prebuilt-tdlib:
-        specifier: ^0.1008067.0
-        version: 0.1008067.0
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2
       sharp:
         specifier: ^0.34.5
         version: 0.34.5
-      tdl:
-        specifier: ^8.1.0
-        version: 8.1.0
       tsyringe:
         specifier: ^4.10.0
         version: 4.10.0
@@ -104,9 +89,6 @@ importers:
       '@types/better-sqlite3':
         specifier: ^7.6.12
         version: 7.6.13
-      '@types/markdown-it':
-        specifier: ^14.1.2
-        version: 14.1.2
       '@types/node':
         specifier: ^22.0.0
         version: 22.19.15
@@ -131,6 +113,12 @@ importers:
       node-gyp:
         specifier: ^12.2.0
         version: 12.2.0
+      prebuilt-tdlib:
+        specifier: ^0.1008067.0
+        version: 0.1008067.0
+      tdl:
+        specifier: ^8.1.0
+        version: 8.1.0
       tdl-install-types:
         specifier: ^0.3.1
         version: 0.3.1
@@ -149,16 +137,43 @@ importers:
 
   plugins:
     dependencies:
+      '@google/genai':
+        specifier: 2.21.0
+        version: 2.21.0
+      '@larksuiteoapi/node-sdk':
+        specifier: 1.76.0
+        version: 1.76.0
       '@scure/bip39':
         specifier: ^2.4.0
         version: 2.4.0
       croner:
         specifier: ^11.0.0
         version: 11.0.0
+      markdown-it:
+        specifier: ^14.1.1
+        version: 14.1.1
+      markdown-it-math-loose:
+        specifier: ^4.1.1
+        version: 4.1.1
+      prebuilt-tdlib:
+        specifier: ^0.1008067.0
+        version: 0.1008067.0
+      tdl:
+        specifier: ^8.1.0
+        version: 8.1.0
     devDependencies:
+      '@guiiai/logg':
+        specifier: ^1.2.11
+        version: 1.2.11
+      '@types/markdown-it':
+        specifier: ^14.1.2
+        version: 14.1.2
       '@types/node':
         specifier: ^22.0.0
         version: 22.19.15
+      ffmpeg-static:
+        specifier: ^5.3.0
+        version: 5.3.0
       typescript:
         specifier: ^5.7.0
         version: 5.9.3

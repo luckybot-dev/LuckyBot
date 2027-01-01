@@ -5,6 +5,7 @@ import { merge } from 'es-toolkit';
 import * as v from 'valibot';
 import { parse as parseYaml } from 'yaml';
 
+import { FeishuConfigSchema, TelegramConfigSchema } from '../../plugins/src/adapters/config';
 import { DEFAULT_PROBE_TIMEOUT_MS, DEFAULT_TURN_BUDGET } from '../driver/turn-budget';
 import type { CompactionConfig, DebounceConfig, TurnBudget } from '../driver/types';
 import { registerHttpSecret } from '../http';
@@ -330,35 +331,9 @@ const ConfigSchema = v.object({
   /** Chat platform this process connects to. Exactly one platform runs per process. */
   platform: v.optional(v.picklist(['telegram', 'feishu']), 'telegram'),
   /** Required when platform is "telegram". */
-  telegram: v.optional(v.object({
-    botToken: v.string(),
-    apiId: v.number(),
-    apiHash: v.string(),
-    /** Whether to enable userbot. Requires running `pnpm login` once to populate the tdlib state dir. */
-    userbotEnabled: v.optional(v.boolean(), false),
-    /** Override the default tdlib state directory for the bot client (defaults to data/tdlib-bot). */
-    botDataDir: v.optional(v.string()),
-    /** Override the default tdlib state directory for the userbot client (defaults to data/tdlib-userbot). */
-    userbotDataDir: v.optional(v.string()),
-  })),
+  telegram: v.optional(TelegramConfigSchema),
   /** Required when platform is "feishu". Same trust level as the Telegram token and model API keys. */
-  feishu: v.optional(v.object({
-    // Explicit messages throughout: valibot's defaults embed the received
-    // value, and a mistyped secret must not reach the fatal-error log.
-    // The SDK's WSClient silently refuses to start with a malformed app id.
-    appId: v.pipe(
-      v.string('feishu.appId must be a string'),
-      v.trim(),
-      v.regex(/^cli_[0-9a-fA-F]{16}$/, 'feishu.appId must be a cli_ application id'),
-    ),
-    appSecret: v.pipe(v.string('feishu.appSecret must be a string'), v.trim(), v.minLength(1, 'feishu.appSecret is required')),
-    /** `feishu`, `lark`, or an explicit https:// open-platform base URL. */
-    domain: v.optional(v.pipe(
-      v.string('feishu.domain must be a string'),
-      v.trim(),
-      v.regex(/^(?:feishu|lark|https:\/\/[^\s/]+\/?)$/, 'feishu.domain must be "feishu", "lark", or an https:// base URL'),
-    ), 'feishu'),
-  }, 'feishu must be a mapping')),
+  feishu: v.optional(FeishuConfigSchema),
   database: v.optional(v.object({
     path: v.optional(v.string(), './data/cahciua.db'),
     /**

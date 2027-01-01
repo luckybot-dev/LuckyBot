@@ -1,11 +1,8 @@
 import { createTool } from './create-tool';
 import type { CahciuaTool } from './types';
+import type { SendMessageAttachment } from '../../../plugins/src/sdk/adapter';
 
-export interface SendMessageAttachment {
-  type: 'document' | 'photo' | 'video' | 'audio' | 'voice' | 'animation' | 'video_note';
-  path: string;
-  file_name?: string;
-}
+export type { SendMessageAttachment } from '../../../plugins/src/sdk/adapter';
 
 export const createSendMessageTool = (
   send: (text: string, replyTo?: string, attachments?: SendMessageAttachment[]) => Promise<{ messageId: string }>,
