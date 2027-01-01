@@ -203,6 +203,7 @@ const ChatConfigSchema = v.object({
     }), {}),
   }),
   plugins: v.optional(v.record(v.string(), v.looseObject({
+    attachmentUploads: v.optional(v.array(v.literal('video'))),
     enabled: v.optional(v.boolean(), false),
   })), {}),
 });
@@ -292,6 +293,7 @@ const ChatOverrideSchema = v.optional(v.partial(v.object({
   })),
   scenes: v.optional(v.record(v.string(), SceneProfileSchema)),
   plugins: v.optional(v.record(v.string(), v.partial(v.looseObject({
+    attachmentUploads: v.optional(v.array(v.literal('video'))),
     enabled: v.boolean(),
   })))),
 })), {});

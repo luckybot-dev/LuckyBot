@@ -35,9 +35,14 @@ ENV PNPM_HOME=/pnpm \
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates python3 make g++ libpng-dev librlottie-dev \
+      ca-certificates python3 python3-venv make g++ libpng-dev librlottie-dev \
  && rm -rf /var/lib/apt/lists/* \
  && npm install -g --no-fund --no-audit node-gyp@12 pnpm@10.6.2
+
+# Only the isolated Bilibili worker imports yt-dlp. Keep pip out of runtime.
+RUN python3 -m venv /opt/video \
+ && /opt/video/bin/pip install --no-cache-dir --no-deps yt-dlp==2026.12.12 \
+ && /opt/video/bin/pip uninstall -y pip
 
 WORKDIR /app
 
@@ -79,7 +84,7 @@ FROM node:24.18.1-trixie-slim AS runtime
 #  - ca-certificates for outbound HTTPS (Feishu, the model gateway)
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates libpng16-16t64 librlottie0-1 openssh-client \
+      ca-certificates libpng16-16t64 librlottie0-1 openssh-client python3 \
  && rm -rf /var/lib/apt/lists/*
 
 # tsx is a devDependency, so a --prod install does not include it; install the
@@ -100,6 +105,9 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
+COPY --from=build /opt/video /opt/video
+ENV PATH="/opt/video/bin:${PATH}"
+RUN python3 -I -c "import yt_dlp.extractor.bilibili"
 COPY --from=build /app/node_modules ./node_modules
 COPY package.json tsconfig.json ./
 COPY src ./src

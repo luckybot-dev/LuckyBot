@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { stringify } from 'yaml';
@@ -18,7 +19,7 @@ vi.mock('tdl', () => tdl);
 
 // Offline stand-in for the SDK wrapper: no network, no real credentials.
 const sdk = vi.hoisted(() => {
-  const state: { handlers?: { onMessageReceive: (data: unknown) => Promise<void> } } = {};
+  const state: { handlers?: { onMessageRecalled: (data: unknown) => Promise<void>; onMessageReceive: (data: unknown) => Promise<void> } } = {};
   const fake = {
     api: {
       getBotInfo: async () => ({ openId: 'ou_synthetic_bot', name: 'LarkBot' }),
@@ -26,9 +27,10 @@ const sdk = vi.hoisted(() => {
       sendPost: async () => ({ messageId: 'om_sent', createTimeMs: 1 }),
       createReaction: async () => ({ reactionId: 'r1' }),
       deleteReaction: async () => {},
+      openMessageResource: vi.fn(async () => ({ getReadableStream: () => Readable.from([Buffer.from('synthetic')]) })),
       getMessageResource: vi.fn(async () => Buffer.from('synthetic-bytes')),
     },
-    start: async (handlers: { onMessageReceive: (data: unknown) => Promise<void> }) => {
+    start: async (handlers: { onMessageRecalled: (data: unknown) => Promise<void>; onMessageReceive: (data: unknown) => Promise<void> }) => {
       state.handlers = handlers;
     },
     stop: () => {},
@@ -48,13 +50,20 @@ writeFileSync(configPath, stringify({
   runtime: { writeFile: ['cat'], readFile: ['cat'] },
   backgroundTasks: { outputDir: join(directory, 'tasks') },
   maintainers: ['ou_synthetic_alice'],
-  chats: { default: { tools: {}, sendTypingAction: false }, [CHAT]: {} },
+  plugins: { video: { enabled: true, apiKey: 'test', sources: { youtube: false, bilibili: false, attachments: true } } },
+  chats: {
+    default: { tools: {}, sendTypingAction: false, plugins: { video: { enabled: true, attachmentUploads: ['video'] } } },
+    [CHAT]: { plugins: { video: { attachmentUploads: ['video'] } }, blockedUserIds: ['ou_blocked'] },
+    oc_no_permission: {},
+    oc_elsewhere: { plugins: { video: { attachmentUploads: ['video'] } } },
+  },
 }));
 vi.stubEnv('CONFIG_PATH', configPath);
 vi.stubEnv('CONTACTS_PATH', join(directory, 'contacts.json'));
 
 const { buildContainer } = await import('./index');
 const { TOKENS } = await import('./tokens');
+const { messageAlias } = await import('../rendering');
 const { loadEvents } = await import('../db');
 
 afterAll(() => {
@@ -138,6 +147,42 @@ describe('Feishu platform wiring', () => {
         fileKey: 'img_v3_synthetic',
         type: 'image',
       });
+
+      const host = container.get(TOKENS.PLUGIN_HOST);
+      const cwd = vi.spyOn(process, 'cwd').mockReturnValue(directory);
+      try { await host.start(); } finally { cwd.mockRestore(); }
+      const network = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+      try {
+        expect(host.getTools('oc_no_permission')).toEqual([]);
+        expect(host.getSystemPromptHints('oc_no_permission')).toEqual([]);
+        const tool = host.getTools(CHAT).find(t => t.name === 'read_video')!;
+        const video = async (id: string, sender = 'ou_synthetic_alice') => await sdk.state.handlers!.onMessageReceive({
+          sender: { sender_id: { open_id: sender }, sender_type: 'user' },
+          message: {
+            chat_id: CHAT, chat_type: 'group', message_type: 'media', message_id: id, create_time: '1760000002000',
+            content: JSON.stringify({ file_key: 'file_v3_clip' }),
+          },
+        });
+        await video('om_video');
+        await expect(platform.downloadMessageMedia!(CHAT, 'om_video', 0)).resolves.toBeUndefined();
+        await video('om_blocked', 'ou_blocked');
+        const input = { message_id: messageAlias(CHAT, 'om_video'), question: 'Why?' };
+        expect(tool.validate(input).valid).toBe(true);
+        await host.getTools('oc_elsewhere')[0]!.execute({ ...input, message_id: 'om_video' });
+        await tool.execute({ ...input, message_id: 'om_blocked' });
+        expect(sdk.fake.api.openMessageResource).not.toHaveBeenCalled();
+        await tool.execute(input);
+        expect(sdk.fake.api.openMessageResource).toHaveBeenCalledWith({
+          messageId: 'om_video', fileKey: 'file_v3_clip', type: 'file',
+        });
+        await sdk.state.handlers!.onMessageRecalled({ message_id: 'om_video', chat_id: CHAT });
+        await tool.execute(input);
+        expect(sdk.fake.api.openMessageResource).toHaveBeenCalledTimes(1);
+        expect(network).toHaveBeenCalledTimes(1);
+      } finally {
+        network.mockRestore();
+        await host.stop();
+      }
 
       await runtime.stop();
       expect(tdl.configure).not.toHaveBeenCalled();

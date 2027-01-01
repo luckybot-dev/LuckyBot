@@ -5,6 +5,7 @@ export default defineConfig({
   format: 'esm',
   dts: true,
   clean: true,
+  copy: ['plugins/src/video/bilibili.py'],
   deps: {
     neverBundle: ['@larksuiteoapi/node-sdk', '@google/genai', 'tdl', 'prebuilt-tdlib', 'markdown-it', 'markdown-it-math-loose'],
   },

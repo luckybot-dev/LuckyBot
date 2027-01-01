@@ -70,6 +70,19 @@ plugins:
   server:
     host: "0.0.0.0"
     port: 8787
+  video:
+    enabled: false
+    provider: google
+    apiKey: "" # Google Gemini API key, independent of models.*
+    model: gemini-3.6-flash
+    sources: { youtube: true, bilibili: true, attachments: false }
+    limits:
+      maxDurationSec: 1800 # analysis window, not total recording length
+      maxFileSizeMB: 100
+      maxConcurrent: 1
+      maxCallsPerMinute: 6
+      timeoutSec: 180
+    cache: { enabled: true, ttlHours: 24 }
   web:
     providers:
       tavily: { apiKey: "" }
@@ -279,6 +292,10 @@ chats:
     plugins:
       tavern:
         enabled: false
+      video:
+        enabled: false
+        # For a specific chat only, also set attachmentUploads: ['video'] there
+        # to authorize private uploads to Google (requires sources.attachments).
       web:
         enabled: false
       cron:

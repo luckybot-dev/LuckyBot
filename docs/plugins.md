@@ -13,11 +13,20 @@ LuckyBot (Core Host)
   ├── src/plugins/            Plugin host, capability providers, HTTP server
   ├── src/runtime-event.ts    Generic 'plugin_event' runtime representation
   └── plugins/ (submodule)    LuckyBot-Plugin repository
+        ├── src/adapters/      Trusted platform adapters, separate from feature plugins
         ├── src/sdk/          Plugin SDK type definitions and definePlugin
         ├── src/tavern/       Tavern webhook protocol implementation
         ├── src/games/        Game modules (e.g. Liar's Bar)
         └── src/index.ts      Static registry of plugins
 ```
+
+### Platform adapters and group permissions
+
+`plugins/src/adapters/` contains trusted platform transports. Core selects a single adapter at startup. Feishu owns its long connection, official SDK, resource requests, participant cache, event conversion and send confirmations. Telegram owns the TDLib clients, userbot, ordered ingress, message conversion, moderation API and send tracker. Each receives its own platform configuration and callbacks from the corresponding Core registrar. The shared `PlatformAdapter` contract in `plugins/src/sdk/adapter.ts` exposes identity, driver operations and the platform lifecycle. The Telegram archive records in `plugins/src/sdk/telegram.ts` preserve the existing database format. Canonical events in `src/sdk/canonical.ts` are shared with Core. Neither the adapter nor a feature imports Core internals. Core retains replay, DB transactions, the group allowlist and the maintainer policy. This is an in-process boundary. OneBot network interoperability is outside this change.
+
+Only configured groups receive events in the Driver. Feishu drops unconfigured chats at ingress. Telegram preserves its existing archive for unconfigured chats, which does not grant participation or tool access. The Telegram adapter receives the set of groups with moderation enabled. It checks platform rights and message evidence before a ban. Only Feishu currently implements the bounded attachment stream for feature plugins.
+
+Ordinary feature plugins have a separate registry and lifecycle. They receive no transport credentials. The optional third argument to a tool factory is a per-chat `ChatCapabilities` object. When an operator grants `chats.<id>.plugins.<plugin>.attachmentUploads: [video]` directly on that group and the platform supports it, the host can supply `media.openAttachment(messageId, { kind: 'video', maxBytes, signal })`. Core binds the group before invoking the factory. It checks the original sender, the latest revision and any deletion in the group archive on every read. A known duration lets the host reject an out-of-range start before downloading. The stream carries no platform request or resource key. An attachment grant gives the named plugin permission to process the bytes externally. It gives no other plugin or group access. In-process plugins must be trusted code.
 
 ### Core Invariants
 
@@ -27,7 +36,7 @@ LuckyBot (Core Host)
    - The SQLite database connection (`DB`).
    - Platform clients (TDLib, Feishu SDK/WSClient).
    - The Deterministic Context Pipeline (IC/RC) or conversation chat logs.
-3. **Capability Injection**: Plugins interact with LuckyBot solely through capabilities explicitly passed by the host into `setup(ctx)`.
+3. **Capability Injection**: Plugins interact with LuckyBot solely through capabilities explicitly passed by the host into `setup(ctx)` or scoped to a particular tool factory invocation.
 
 ---
 
@@ -261,12 +270,40 @@ Declared in `plugin.contributes`:
 |---|---|---|
 | `httpRoutes` | Implemented | Static routes mounted on the core HTTP server. |
 | `promptHints` | Implemented | `(chatId: string) => PromptHint[]` contributing system prompt instructions for chats where the plugin is enabled. |
-| `tools` | Implemented | `PluginTool[] \| ((chatId: string, chatConfig?: unknown) => PluginTool[])` contributing primary LLM tools callable during the Driver's turn loop for enabled chats. |
+| `tools` | Implemented | `PluginTool[] \| ((chatId: string, chatConfig?: unknown, capabilities?: ChatCapabilities) => PluginTool[])` contributing primary LLM tools callable during the Driver's turn loop for enabled chats. |
 | `scenes` | Implemented | `PluginSceneDefinition[]` contributing contextual scene definitions (`id`, `hint`, `idleTimeoutMs`) activated via `scene.enter`/`exit`. |
 | `redactText` | Implemented | `(text: string) => string`, pure, synchronous, deterministic. Strips secrets from every text part core sends to a model. Global, not per chat; composed in registration order across active plugins. Additive, no `sdkVersion` bump. |
 | `inspectText` | Implemented | `(text: string) => RedactionHit[]` (`{ kind, length, hash }`). Shadow companion of `redactText`: reports what would be removed without changing anything and never returns the matched text. |
 | `memoryBackend` | Declared | Custom memory storage backend (e.g. Mem0). |
 | `mediaResolvers` | Declared | Media frame/transcription resolvers (e.g. speech-to-text). |
+
+### Video plugin
+
+`read_video` is opt-in globally and per chat. The primary model decides whether to use it and whether to participate afterwards. A share alone triggers no download. Add these settings to the existing YAML, keeping the API key in private deployment configuration.
+
+```yaml
+plugins:
+  video:
+    enabled: true
+    apiKey: "replace-with-private-key"
+    model: gemini-3.6-flash
+    sources: { youtube: true, bilibili: true, attachments: false }
+    limits: { maxDurationSec: 1800, maxFileSizeMB: 100, maxConcurrent: 1, maxCallsPerMinute: 6, timeoutSec: 180 }
+    cache: { enabled: true, ttlHours: 24 }
+chats:
+  oc_example:
+    plugins:
+      video: { enabled: true, attachmentUploads: [] }
+```
+
+For private video, both `sources.attachments` and the specific chat's `attachmentUploads: [video]` grant are required. The host warns and ignores grants on `default`. This authorizes sending the **whole file** to Google, even for a segment. The Feishu app needs message resource access. The host binds the optional third argument of the video tool factory to one configured group. It resolves canonical or rendered message ids against that group's archive, rejects recalled, blocked, missing and ambiguous videos, and returns a byte stream, MIME type and optional duration. Native media, post media and MP4/M4V/MOV/WebM file attachments received since this change are supported. Earlier placeholders have no resource key.
+
+Supply exactly one of `url` and `message_id`, plus `question` (600 characters), optional anonymized `context` (800), and optional integer `start`/`end` in seconds. For example, `{"url":"https://youtu.be/abcdefghijk","start":145,"end":160,"question":"What command is visible?"}`. The plugin sends only these analysis fields and the selected media to Gemini. The host's optional `redactModelText` applies the active text redactor to the question and context. It cannot redact the media or guarantee that a model-written question is free of private information. Tool arguments and observations follow normal turn and background-event persistence.
+
+- Public YouTube watch, Shorts and youtu.be links become native [Gemini video inputs](https://ai.google.dev/gemini-api/docs/video-understanding). The default [Gemini 3.6 Flash](https://aistudio.google.com/docs/models/gemini-3.6-flash) model is independent of the chat model. The analysis window defaults to the first 1800 seconds, or starts at `start`. A longer source can be queried in multiple windows.
+- For Bilibili BV/av and b23.tv links the Linux image includes [yt-dlp](https://github.com/yt-dlp/yt-dlp) and uses the existing ffmpeg-static binary. Outside Docker, use a dedicated Python 3.13 virtual environment on PATH with `python3 -m pip install --no-deps yt-dlp==2026.12.12`. The worker runs with `python3 -I`, accepts one public recording, checks redirect destinations and socket addresses, and muxes local tracks without transcoding. Login, risk challenges, unsupported CDNs and oversized downloads fail closed.
+- Bilibili and Feishu must fit the whole-file byte budget. [Gemini Files](https://ai.google.dev/gemini-api/docs/files) uploads stream from disk. The Google SDK handles processing status, structured analysis and deletion. Cleanup runs on completion, timeout, cancellation and graceful shutdown. Deletion is best effort once a file name is known. Allow temporary disk space for two copies per Bilibili download plus one cached public video. The working directories and media cache live on the data volume in `data/plugins/video/`. Setup removes generated leftovers after a hard process kill. Keep one process per storage root. The 64 MiB container tmpfs is reserved for other work.
+- The in-process cache keeps at most 128 public results, keyed by chat, normalized URL, range, model, question and context. One public Bilibili file can be reused across questions until expiry, replacement or shutdown. Feishu media and answers bypass both caches. External requests share a global sliding minute limit and concurrency cap. A cache hit requires no quota. `background.hideArguments` suppresses input text in the task intention. Inline errors return control to the model. After three seconds the usual background task path takes over. The model receives an answer with limitations and optional observations, interpretations and timestamped highlights, or `watched: false`. No shell access is granted.
 
 ### Background tools
 
