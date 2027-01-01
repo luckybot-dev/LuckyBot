@@ -165,6 +165,7 @@ Never commit credentials, local databases (`data/*.db`), user session tokens, or
 
 ## Roadmap
 
+- **[OneBot 12](https://12.onebot.dev/) compatibility** — Map platform events, message segments and actions to the OneBot 12 interface in process. Keep group permissions in Core and preserve platform-specific features through extensions.
 - **Browser Exploration:** Isolated browser tool for web search and page inspection.
 - **Feishu Document Lookup:** Workspace and document search tools via Feishu OpenAPI / CLI / MCP.
 - **Probe alternatives:** Compare Jev and other judges against the current probe on anonymized chats.
