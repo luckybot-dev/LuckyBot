@@ -197,10 +197,15 @@ export const createPluginHttpServer = (logger: Logger): PluginHttpServer => {
   };
 
   const stop = async (): Promise<void> => {
-    if (!running || !server) return;
+    routes.length = 0;
+    if (!running || !server) {
+      server = undefined;
+      return;
+    }
     await new Promise<void>((resolve, reject) => {
       server!.close(err => {
         running = false;
+        server = undefined;
         if (err) reject(err);
         else resolve();
       });

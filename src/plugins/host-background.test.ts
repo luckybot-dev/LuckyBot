@@ -99,6 +99,17 @@ describe('plugin host background tools', () => {
     expect(startTask).not.toHaveBeenCalled();
   });
 
+  it('keeps sensitive arguments out of the task intention', async () => {
+    const tool = slowTool(() => new Promise(() => {}));
+    tool.background!.hideArguments = true;
+    const { hostTool, startTask, live } = await setup(tool);
+    const pending = hostTool.execute({ context: 'private' });
+    await vi.advanceTimersByTimeAsync(4000);
+    await pending;
+    expect(startTask.mock.calls[0]![3]).toBe(tool.name);
+    live[0]!.kill('timeout');
+  });
+
   it('moves a slow call to a background task and returns a task id immediately', async () => {
     let finish!: (content: string) => void;
     const execute = vi.fn(() => new Promise<{ content: string }>(resolve => {

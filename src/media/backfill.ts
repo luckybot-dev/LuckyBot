@@ -1,21 +1,20 @@
 import type { Logger } from '@guiiai/logg';
 
+import type { AnimationToTextResolver } from './animation-to-text';
+import type { CustomEmojiResolveItem, CustomEmojiToTextResolver } from './custom-emoji-to-text';
+import { extractFrames } from './frame-extractor';
 import { contentToPlainText, visitCustomEmoji } from '../adaptation/content';
 import type { CanonicalAttachment } from '../adaptation/types';
 import type { CompactionSessionMeta } from '../driver/types';
-import type { AnimationToTextResolver } from '../media/animation-to-text';
-import type { CustomEmojiResolveItem, CustomEmojiToTextResolver } from '../media/custom-emoji-to-text';
-import { extractFrames } from '../media/frame-extractor';
 import type { PipelineEvent } from '../pipeline';
-import type { TelegramManager } from './manager';
 
 interface PersistedEvent {
   id: number;
   event: PipelineEvent;
 }
 
-export const createTelegramPostStartupTasks = (deps: {
-  manager: TelegramManager;
+export const createMediaBackfill = (deps: {
+  downloadMessageMedia(chat: string, id: string): Promise<Buffer | undefined>;
   animationResolvers: ReadonlyMap<string, AnimationToTextResolver>;
   customEmojiResolvers: ReadonlyMap<string, CustomEmojiToTextResolver>;
   animationMaxFrames: ReadonlyMap<string, number>;
@@ -51,8 +50,8 @@ export const createTelegramPostStartupTasks = (deps: {
           const caption = contentToPlainText(event.content);
           tasks.push((async () => {
             try {
-              const messageId = Number(event.messageId);
-              const buffer = await deps.manager.downloadMessageMedia(chatId, messageId);
+              const messageId = event.messageId;
+              const buffer = await deps.downloadMessageMedia(chatId, messageId);
               if (!buffer) {
                 log.withFields({ chatId, messageId }).warn('Backfill skipped: download failed');
                 return;
@@ -122,4 +121,4 @@ export const createTelegramPostStartupTasks = (deps: {
   };
 };
 
-export type TelegramPostStartupTasks = ReturnType<typeof createTelegramPostStartupTasks>;
+export type MediaBackfill = ReturnType<typeof createMediaBackfill>;

@@ -15,7 +15,8 @@ This project is a direct adaptation of **[Cahciua (菜花)](https://github.com/M
 LuckyBot keeps Cahciua's foundation: message persistence and deterministic replay, the Deterministic Context Pipeline (`IC' = reduce(IC, event)` rendered to provider-independent XML), the probe gate and reply scheduling, the tool loop, provider transports, and background context compaction.
 
 On top of it, LuckyBot adds:
-- Native Feishu/Lark integration over the official long connection.
+- Native Feishu/Lark integration in the [platform adapter](plugins/src/adapters/feishu/) over the official long connection.
+- Optional [video understanding](docs/plugins.md#video-plugin) for public YouTube and Bilibili links and explicitly authorized in-chat video attachments.
 - Per-person Markdown long-term memory with provenance checks enforced in code.
 - Bounded participation: legitimate silence or reaction-only turns, per-turn tool and time budgets, and per-chat talkativeness controls.
 - A trusted maintainer list, and a Docker deployment with the Bash tool in a separate sandbox container.
@@ -24,7 +25,7 @@ On top of it, LuckyBot adds:
 
 - **Natural Group-Chat Participation:** Uses an outside-judge probe gate before primary execution to decide whether to respond (`send_message`), react only (`react_only`), or remain silent (`no_action`).
 - **Feishu/Lark First:** Native integration with Feishu/Lark via the official WebSocket SDK (`@larksuiteoapi/node-sdk`), supporting ambient and @-mention messages, quoted replies, image inspection (`read_image`), reactions, and member identity tracking.
-- **Telegram Support:** Inherited full-featured Telegram adapter powered by TDLib with userbot/bot separation, media understanding, and spam moderation.
+- **Telegram Support:** [Telegram adapter](plugins/src/adapters/telegram/) powered by TDLib with userbot/bot separation, media understanding, and spam moderation.
 - **Deterministic Context Pipeline (DCP):** Pure reducer architecture (`IC' = reduce(IC, event)`) that projects canonical platform events into in-memory context and renders provider-independent XML (`RC`) optimized for prompt-prefix caching.
 - **Per-Person Long-Term Memory (Phase 1):** Human-readable Markdown cards per member (`people/<open_id>.md`) and self-notes (`SELF.md`), maintained by an asynchronous background consolidator with strict provenance validation, owner-evidence requirements, and prompt-injection safety guards.
 - **Work Mode:** The `work` tool hands a self-contained job (running code, processing files, multi-step investigation) to one long-lived [Pi Durable](https://github.com/earendil-works/pi/tree/main/packages/durable) session per chat. It runs in the background inside the sandbox container, keeps a per-group git workspace of reusable [Agent Skills](https://agentskills.io/specification) (`skills/`) and results (`notes/`), survives restarts, and reports back as a runtime event that the bot retells in its own voice.
@@ -164,6 +165,7 @@ Never commit credentials, local databases (`data/*.db`), user session tokens, or
 
 ## Roadmap
 
+- **[OneBot 12](https://12.onebot.dev/) compatibility** — Map platform events, message segments and actions to the OneBot 12 interface in process. Keep group permissions in Core and preserve platform-specific features through extensions.
 - **Browser Exploration:** Isolated browser tool for web search and page inspection.
 - **Feishu Document Lookup:** Workspace and document search tools via Feishu OpenAPI / CLI / MCP.
 - **Probe alternatives:** Compare Jev and other judges against the current probe on anonymized chats.

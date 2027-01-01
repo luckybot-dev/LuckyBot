@@ -2,6 +2,8 @@
 
 ## Module Ownership
 
+The trusted transport lives in `plugins/src/adapters/telegram/`. Its factory keeps both TDLib clients private and implements the shared driver and lifecycle contract in `plugins/src/sdk/adapter.ts`. Core binds the database, workspace reader, media transforms and enabled moderation groups in `src/container/registrars/telegram.ts`. The adapter is selected before cold replay. It registers ingress after the Driver attaches.
+
 ```text
 bot.ts / userbot.ts
   raw TDLib clients
@@ -14,18 +16,18 @@ manager.ts
         |
         +<-- driver-hooks.ts <-- Driver tools
         |
-        +--> post-startup.ts (historical media work)
+        +--> src/media/backfill.ts (historical media work)
 ```
 
 - `bot.ts`: bot authentication, outbound actions, bot-limited ingress fallback.
 - `send-tracker.ts`: pairs bot sends with TDLib's terminal send updates.
 - `userbot.ts`: full-visibility ingress, history, typing, and preferred downloads.
-- `manager.ts`: creates the single active ingress stream and blocks on media transforms.
+- `manager.ts`: creates the single active ingress stream and blocks on the Core media callback in `src/media/ingress.ts`.
 - `adaptation.ts`: Telegram message/entity structures to canonical events.
 - `live-handlers.ts`: canonical/message-store side-effect ordering for live updates.
-- `event-sink.ts`: canonical persistence plus configured-chat publication boundary.
+- `src/event-sink.ts`: canonical persistence plus configured-chat publication boundary.
 - `driver-hooks.ts`: sends, reactions, downloads, and synthetic self-events.
-- `post-startup.ts`: animation hash and custom-emoji backfills.
+- `src/media/backfill.ts`: animation hash and custom-emoji backfills.
 - `moderation.ts`: chat/user protection rules, current-state checks, and ban/deletion execution.
 - `moderation-api.ts`: bot-only TDLib moderation calls and message-ID conversion.
 - `../db/moderation.ts`: sender lookup and distinct message-ID queries against the existing archive.
@@ -105,4 +107,4 @@ Shutdown deactivates Driver input before stopping Driver/background tasks and cl
 
 ## Extending Telegram
 
-Put raw TDLib translation in bot/userbot/message modules, ingress side effects in live handlers, outbound capability in driver hooks, and historical work in post-startup tasks. Add a new shared persistence port only when more than one Telegram module needs it.
+Put raw TDLib translation in bot/userbot/message modules, ingress side effects in live handlers, outbound capability in driver hooks, and historical work in Core media backfills. Add a new shared persistence port only when more than one Telegram module needs it.

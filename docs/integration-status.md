@@ -1,5 +1,8 @@
 # Integration status
 
+> **Current layout.** These notes describe the original implementation. The Feishu and Telegram adapters and their unit tests now live in `plugins/src/adapters/`. Core keeps the integration tests in `src/container/feishu-ingress.test.ts` and `src/container/feishu-mode.test.ts`. See [platform permissions](plugins.md#platform-adapters-and-group-permissions) for current platform and video boundaries.
+
+
 Current status: 2026-10-17, `main` at `a6a22fd`, PRs #1–#7 merged. The Feishu
 adapter runs in a real private group, and the initial participation policy
 (PR #7) is in place.
@@ -111,7 +114,7 @@ run also exposed three problems that only real traffic could surface.
 Feishu sends absent optional fields (`parent_id`, `root_id`, `thread_id`,
 `mentions[].id.user_id`, ...) as explicit `null`, which the valibot schemas
 rejected as a type error. Every event was acknowledged and discarded, so the
-failure looked exactly like events never arriving. `src/feishu/events.ts` now
+failure looked exactly like events never arriving. `plugins/src/adapters/feishu/events.ts` now
 drops nulls before parsing, and the two "outside configured group chats"
 filters log at `log` level rather than `debug`, because a mis-scoped chat
 filter is otherwise invisible in production.

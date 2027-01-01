@@ -8,9 +8,8 @@ export const registerMedia = ({ get, register }: Registrar): void => {
     const db = get(TOKENS.DB);
     const config = get(TOKENS.CONFIG);
     // Custom emoji are a Telegram concept; Feishu content never contains them.
-    const bot = config.platform === 'telegram' ? get(TOKENS.TELEGRAM_CLIENTS).bot : undefined;
-    const getCustomEmojiInfo = bot
-      ? (ids: string[]) => bot.getCustomEmojiInfo(ids)
+    const getCustomEmojiInfo = config.platform === 'telegram'
+      ? get(TOKENS.TELEGRAM_ADAPTER).getCustomEmojiInfo
       : async () => {
         throw new Error(`Custom emoji are not supported on platform ${config.platform}`);
       };

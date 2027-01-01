@@ -3,7 +3,7 @@
 #
 # Use this when prebuilt-tdlib lags behind a fresh Telegram protocol change
 # (e.g. day-1 support for newly added MessageContent variants). tdl auto-loads
-# whichever libtdjson is configured via resolveTdjson() in src/telegram/tdjson.ts.
+# whichever libtdjson is configured via resolveTdjson() in plugins/src/adapters/telegram/tdjson.ts.
 #
 # Re-run any time to bump to TDLib master HEAD.
 

@@ -1,6 +1,6 @@
 import { createTool } from './create-tool';
 import type { CahciuaTool } from './types';
-import type { BanSpammerResult } from '../../telegram/moderation-types';
+import type { BanSpammerResult } from '../../../plugins/src/sdk/adapter';
 
 export const createBanSpammerTool = (
   banSpammer: (messageId: string) => Promise<BanSpammerResult>,
@@ -23,14 +23,9 @@ export const createBanSpammerTool = (
     if (result.status === 'rejected')
       return { content: JSON.stringify(result), requiresFollowUp: true };
 
-    const accountLink = `[spam 账号](tg://user?id=${result.userId})`;
-    const announcement = result.status === 'completed'
-      ? `已踢出并永久封禁 ${accountLink}，已清理记录中可删除的消息。`
-      : `已踢出并永久封禁 ${accountLink}，部分消息需人工处理。`;
     return {
       content: JSON.stringify({
         ...result,
-        announcement,
         next_action: 'Call send_message with exactly one argument: text, set to announcement exactly as provided. The fixed label and numeric UID link identify the account for public audit. Keep names, usernames, profile text, spam content, media, and reasoning in the private assessment. The supplied wording describes the confirmed ban and cleanup status.',
       }),
       requiresFollowUp: true,

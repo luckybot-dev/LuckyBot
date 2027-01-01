@@ -1,4 +1,4 @@
-import type { Attachment } from '../../telegram/message/types';
+import type { CanonicalAttachment as Attachment } from '../../adaptation/types';
 
 export const createAttachmentDownloader = (deps: {
   chatId: string;

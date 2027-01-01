@@ -13,9 +13,9 @@ import { useGlobalLogger, useLogger } from '@guiiai/logg';
 import * as tdl from 'tdl';
 import type * as Td from 'tdlib-types';
 
-import { loadConfig } from '../src/config/config';
-import { resolveTdjson } from '../src/telegram/tdjson';
-import { resolveUserbotDataDir } from '../src/telegram/tdlib-paths';
+import { resolveTdjson } from '../plugins/src/adapters/telegram/tdjson';
+import { resolveUserbotDataDir } from '../plugins/src/adapters/telegram/tdlib-paths';
+import { loadConfig, requireTelegramConfig } from '../src/config/config';
 
 useGlobalLogger({ level: 'log', mode: 'pretty' });
 const logger = useLogger('probe');
@@ -35,13 +35,14 @@ const messageId = mtprotoId * (1 << 20);
 const config = loadConfig();
 tdl.configure({ tdjson: resolveTdjson() });
 
-const dataDir = resolveUserbotDataDir(config);
+const telegram = requireTelegramConfig(config);
+const dataDir = resolveUserbotDataDir(telegram);
 mkdirSync(`${dataDir}/db`, { recursive: true });
 mkdirSync(`${dataDir}/files`, { recursive: true });
 
 const client = tdl.createClient({
-  apiId: config.telegram.apiId,
-  apiHash: config.telegram.apiHash,
+  apiId: telegram.apiId,
+  apiHash: telegram.apiHash,
   databaseDirectory: `${dataDir}/db`,
   filesDirectory: `${dataDir}/files`,
   tdlibParameters: {

@@ -48,6 +48,7 @@ services:
     #  - /tmp/cahciua is its own small tmpfs for LLM request/response dumps (one
     #    pair per chat, overwritten in place). Separated from /tmp so a runaway
     #    background shell task cannot fill it and stall every model call.
+    #  - Video work files and public cache use /app/data/plugins/video on disk.
     #  - /tmp is a second, larger tmpfs for background-task live output
     #    (src/background-task/shell.ts writes cahciua-shell-*.txt via TMPDIR).
     #    That file is not size-capped by the app, so keep this comfortably

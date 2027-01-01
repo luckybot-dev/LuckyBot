@@ -109,6 +109,33 @@ describe('Core Plugin Host', () => {
     return { eventSink, accepted, logger, logCalls };
   };
 
+  it.each(['setup', 'listen'])('rolls back plugins and routes on %s failure', async stage => {
+    const { eventSink, logger } = createMockDeps();
+    const stop = vi.fn();
+    const partialStop = vi.fn();
+    const config = makeMockConfig({ first: { enabled: true }, second: { enabled: true } });
+    const host = createPluginHost({
+      config, eventSink, logger, dataDir: tmpDataDir,
+      plugins: [
+        { id: 'first', sdkVersion: CURRENT_SDK_VERSION, setup: vi.fn(), stop },
+        {
+          id: 'second', sdkVersion: CURRENT_SDK_VERSION, stop: partialStop,
+          setup(ctx) {
+            ctx.capabilities.http.route({ method: 'GET', path: '/test', handler: vi.fn() });
+            if (stage === 'setup') throw new Error('setup');
+          },
+        },
+      ],
+    });
+    const server = host.getHttpServer();
+    vi.spyOn(server, 'start').mockRejectedValue(new Error('listen'));
+    await expect(host.start()).rejects.toThrow(stage);
+    expect(stop).toHaveBeenCalledOnce();
+    expect(partialStop).toHaveBeenCalledOnce();
+    expect(server.hasRoutes()).toBe(false);
+    expect(host.isRunning()).toBe(false);
+  });
+
   it('fails fast on incompatible sdkVersion', async () => {
     const config = makeMockConfig({ bad_plugin: { enabled: true } });
     const { eventSink, logger } = createMockDeps();
@@ -555,6 +582,25 @@ describe('Core Plugin Host', () => {
   });
 
   describe('tools extension point', () => {
+    it('checks dynamic tools after setup and stops plugins on a collision', async () => {
+      const config = makeMockConfig({ test_plugin: { enabled: true } });
+      const { eventSink, logger } = createMockDeps();
+      let ready = false;
+      const plugin = definePlugin({
+        id: 'test_plugin', sdkVersion: CURRENT_SDK_VERSION,
+        setup() { ready = true; },
+        stop() { ready = false; },
+        contributes: {
+          tools: () => ready ? [{
+            name: 'send_message', description: 'conflict', parameters: {}, execute: () => ({ content: '' }),
+          }] : [],
+        },
+      });
+      const host = createPluginHost({ config, eventSink, logger, plugins: [plugin], dataDir: tmpDataDir });
+      await expect(host.start()).rejects.toThrow(/collides with a built-in tool/);
+      expect(ready).toBe(false);
+    });
+
     it('fails fast when a plugin tool name collides with a built-in tool', async () => {
       const config = makeMockConfig({ test_plugin: { enabled: true } });
       const { eventSink, logger } = createMockDeps();

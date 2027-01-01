@@ -9,6 +9,8 @@ import {
   CURRENT_SDK_VERSION,
   type ChatPublishOptions,
   type HttpRoute,
+  type ChatCapabilities,
+  type OpenAttachment,
   type PluginCapabilities,
   type PluginContext,
   type PluginDefinition,
@@ -27,7 +29,7 @@ import type { ToolResult } from '../driver/tools/types';
 import { localTimeNow } from '../driver/wakeup';
 import type { EventSink } from '../event-sink';
 import { callLlm, type LlmCallConfig } from '../llm/call';
-import { getLlmRedactor, installLlmRedactor, type LlmRedactor } from '../llm/redaction';
+import { getLlmRedactor, installLlmRedactor, redactRequest, type LlmRedactor } from '../llm/redaction';
 import { renderEntries } from '../memory/injection';
 import type { MemoryBackend } from '../memory/types';
 import type { IntermediateContext } from '../projection';
@@ -66,6 +68,7 @@ export interface PluginHostDeps {
   logger: Logger;
   plugins: readonly PluginDefinition<unknown>[];
   dataDir?: string;
+  openAttachment?: (chatId: string, ...args: Parameters<OpenAttachment>) => ReturnType<OpenAttachment>;
   pipeline?: {
     getRC?: (chatId: string) => RenderedContext | undefined;
     getIC?: (chatId: string) => IntermediateContext | undefined;
@@ -522,6 +525,7 @@ export const createPluginHost = (deps: PluginHostDeps): PluginHost => {
         },
       },
       log: wrapLogger(pluginLog),
+      redactModelText: text => redactRequest([], text, pluginLog, pluginId).system,
       media: {
         send: async (_chatId, media) => {
           throw new Error(`media.send is unsupported in this host: ${media.kind}`);
@@ -530,9 +534,26 @@ export const createPluginHost = (deps: PluginHostDeps): PluginHost => {
     };
   };
 
-  const start = async (): Promise<void> => {
-    if (running) return;
+  const toolsForChat = (plugin: PluginDefinition<unknown>, chatId: string) => {
+    const tools = plugin.contributes?.tools;
+    if (typeof tools !== 'function') return tools;
+    const merged = deps.config.chats?.[chatId] ? mergeChatConfig(deps.config, chatId) : undefined;
+    const config = merged?.plugins?.[plugin.id];
+    const scoped: ChatCapabilities = { media: {} };
+    // A default chat can enable tools, but can never grant access to files.
+    const grants = deps.config.chats?.[chatId]?.plugins?.[plugin.id]?.attachmentUploads;
+    const open = deps.openAttachment;
+    if (chatId !== 'default' && config?.enabled === true && open && Array.isArray(grants) && grants.length) {
+      scoped.media.openAttachment = async (id, options) => {
+        if (!grants.includes(options.kind) || !isPluginEnabledForChat(chatId, plugin.id))
+          throw new Error('Attachment access denied');
+        return await open(chatId, id, options);
+      };
+    }
+    return tools(chatId, config, scoped);
+  };
 
+  const initialize = async (): Promise<void> => {
     const registeredToolNames = new Map<string, string>();
 
     for (const plugin of deps.plugins) {
@@ -547,49 +568,8 @@ export const createPluginHost = (deps: PluginHostDeps): PluginHost => {
         continue;
       }
 
-      if (plugin.contributes?.tools) {
-        if (Array.isArray(plugin.contributes.tools)) {
-          const pluginToolNames = new Set<string>();
-          for (const tool of plugin.contributes.tools) {
-            if (BUILTIN_TOOL_NAMES.has(tool.name)) {
-              throw new Error(`Plugin tool name collision: "${tool.name}" from plugin "${plugin.id}" collides with a built-in tool`);
-            }
-            const otherPlugin = registeredToolNames.get(tool.name);
-            if (otherPlugin && otherPlugin !== plugin.id) {
-              throw new Error(`Plugin tool name collision: "${tool.name}" from plugin "${plugin.id}" collides with plugin "${otherPlugin}"`);
-            }
-            if (pluginToolNames.has(tool.name)) {
-              throw new Error(`Duplicate tool name "${tool.name}" in plugin "${plugin.id}"`);
-            }
-            pluginToolNames.add(tool.name);
-            registeredToolNames.set(tool.name, plugin.id);
-          }
-        } else if (typeof plugin.contributes.tools === 'function') {
-          const checkChats = ['default', ...Object.keys(deps.config.chats ?? {}).filter(k => k !== 'default')];
-          for (const chatId of checkChats) {
-            const merged = deps.config.chats?.[chatId] ? mergeChatConfig(deps.config, chatId) : undefined;
-            const chatPluginConfig = merged?.plugins?.[plugin.id];
-            const tools = plugin.contributes.tools(chatId, chatPluginConfig);
-            if (tools) {
-              const chatToolNames = new Set<string>();
-              for (const tool of tools) {
-                if (BUILTIN_TOOL_NAMES.has(tool.name)) {
-                  throw new Error(`Plugin tool name collision: "${tool.name}" from plugin "${plugin.id}" collides with a built-in tool`);
-                }
-                const otherPlugin = registeredToolNames.get(tool.name);
-                if (otherPlugin && otherPlugin !== plugin.id) {
-                  throw new Error(`Plugin tool name collision: "${tool.name}" from plugin "${plugin.id}" collides with plugin "${otherPlugin}"`);
-                }
-                if (chatToolNames.has(tool.name)) {
-                  throw new Error(`Duplicate tool name "${tool.name}" in plugin "${plugin.id}"`);
-                }
-                chatToolNames.add(tool.name);
-                registeredToolNames.set(tool.name, plugin.id);
-              }
-            }
-          }
-        }
-      }
+      if (deps.config.chats?.default?.plugins?.[plugin.id]?.attachmentUploads?.length)
+        hostLogger.withFields({ pluginId: plugin.id }).warn('Ignoring default attachmentUploads. Grant uploads on individual chats only.');
 
       let rawConfig: unknown = deps.config.plugins?.[plugin.id] ?? {};
       if (plugin.configSchema) {
@@ -623,8 +603,26 @@ export const createPluginHost = (deps: PluginHostDeps): PluginHost => {
         if (plugin.contributes.inspectText) inspectTexts.push(plugin.contributes.inspectText);
       }
 
-      await (plugin.setup as (ctx: PluginContext<unknown>) => Promise<void> | void)(ctx);
+      // Include a partially initialized plugin in startup rollback.
       activePlugins.set(plugin.id, plugin);
+      await (plugin.setup as (ctx: PluginContext<unknown>) => Promise<void> | void)(ctx);
+      // Factories may depend on setup and on an exact chat's grants.
+      const chats = typeof plugin.contributes?.tools === 'function'
+        ? ['default', ...Object.keys(deps.config.chats ?? {}).filter(id => id !== 'default')]
+        : ['default'];
+      for (const chatId of chats) {
+        const names = new Set<string>();
+        for (const { name } of toolsForChat(plugin, chatId) ?? []) {
+          const owner = registeredToolNames.get(name);
+          if (BUILTIN_TOOL_NAMES.has(name))
+            throw new Error(`Plugin tool name collision: "${name}" from plugin "${plugin.id}" collides with a built-in tool`);
+          if (owner && owner !== plugin.id)
+            throw new Error(`Plugin tool name collision: "${name}" from plugin "${plugin.id}" collides with plugin "${owner}"`);
+          if (names.has(name)) throw new Error(`Duplicate tool name "${name}" in plugin "${plugin.id}"`);
+          names.add(name);
+          registeredToolNames.set(name, plugin.id);
+        }
+      }
       hostLogger.withFields({ pluginId: plugin.id }).log('Plugin started');
     }
 
@@ -648,8 +646,21 @@ export const createPluginHost = (deps: PluginHostDeps): PluginHost => {
     running = true;
   };
 
+  const start = async (): Promise<void> => {
+    if (running) return;
+    try {
+      await initialize();
+    } catch (error) {
+      try {
+        await stop();
+      } catch (cleanupError) {
+        throw new AggregateError([error, cleanupError], 'Plugin startup and rollback failed');
+      }
+      throw error;
+    }
+  };
+
   const stop = async (): Promise<void> => {
-    if (!running) return;
     const errors: unknown[] = [];
 
     for (const [id, plugin] of activePlugins) {
@@ -759,7 +770,7 @@ export const createPluginHost = (deps: PluginHostDeps): PluginHost => {
     const taskId = deps.backgroundTask.tasks.spawn(deps.backgroundTask.startTask, chatId, {
       pluginId,
       toolName: tool.name,
-      intention: describeCall(tool.name, input),
+      intention: background.hideArguments ? tool.name : describeCall(tool.name, input),
       timeoutMs: background.timeoutMs,
       promise: settled.then(outcome => {
         if (!outcome.ok) throw outcome.error;
@@ -784,15 +795,7 @@ export const createPluginHost = (deps: PluginHostDeps): PluginHost => {
       if (!isPluginEnabledForChat(chatId, pluginId)) continue;
       if (!plugin.contributes?.tools) continue;
 
-      let pluginTools: PluginTool[] | undefined;
-      if (Array.isArray(plugin.contributes.tools)) {
-        pluginTools = plugin.contributes.tools;
-      } else if (typeof plugin.contributes.tools === 'function') {
-        const merged = mergeChatConfig(deps.config, chatId);
-        const chatPluginConfig = merged.plugins?.[pluginId];
-        pluginTools = plugin.contributes.tools(chatId, chatPluginConfig);
-      }
-
+      const pluginTools = toolsForChat(plugin, chatId);
       if (pluginTools) {
         for (const t of pluginTools) {
           tools.push(createTool({

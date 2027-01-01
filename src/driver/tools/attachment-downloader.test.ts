@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { createAttachmentDownloader } from './attachment-downloader';
-import type { Attachment } from '../../telegram/message/types';
+import type { CanonicalAttachment as Attachment } from '../../adaptation/types';
 
 // Synthetic identifiers only; no real chat content.
 const CHAT = 'oc_synthetic_group';
